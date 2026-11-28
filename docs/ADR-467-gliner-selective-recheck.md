@@ -109,11 +109,12 @@ covers the full path through the resolver, using process CPU time. p95
 uses nearest-rank wall time. Peak RSS includes initialization. In the
 recheck process the spaCy pair loaded on first use.
 
-The current budget is 30 ms mean CPU per document, 50 ms warm p95 and
-512 MiB peak RSS. The illustrative budget is 40 ms, 50 ms and 1.25 GiB.
+At the time of the experiment, the initial #429 budget was 30 ms mean
+CPU per document, 50 ms warm p95 and 512 MiB peak RSS. The illustrative
+budget was 40 ms, 50 ms and 1.25 GiB.
 Each resource pass requires all three limits in all three trials.
 
-| Variant | Trial | CPU (ms/doc) | p95 (ms) | Peak RSS (KiB) | Documents checked | Spans checked | Routed sentences | Current #429 | Illustrative |
+| Variant | Trial | CPU (ms/doc) | p95 (ms) | Peak RSS (KiB) | Documents checked | Spans checked | Routed sentences | Initial #429 | Illustrative |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
 | FP32 | 1 | 62.549 | 76.111 | 2,388,656 | 0 | 0 | 0 | Fail | Fail |
 | FP32 | 2 | 62.428 | 75.879 | 2,388,612 | 0 | 0 | 0 | Fail | Fail |
@@ -130,14 +131,16 @@ Each resource pass requires all three limits in all three trials.
 
 | Variant | Budget | CPU excess (ms/doc) | p95 excess (ms) | Peak RSS excess (MiB) |
 | --- | --- | ---: | ---: | ---: |
-| FP32 | Current | 32.642 | 26.172 | 1820.7 |
+| FP32 | Initial #429 | 32.642 | 26.172 | 1820.7 |
 | FP32 | Illustrative | 22.642 | 26.172 | 1052.7 |
-| Recheck | Current | 32.989 | 28.911 | 1820.6 |
+| Recheck | Initial #429 | 32.989 | 28.911 | 1820.6 |
 | Recheck | Illustrative | 22.989 | 28.911 | 1052.6 |
 
 In each recheck trial #445 processed 400 sentences in 400 of 1,800
 document calls (22.2%). The recheck added 0.304–0.440 ms of mean CPU and
 2.739–3.031 ms of p95 across the paired runs. Peak RSS was approximately
 2.28 GiB for both variants. All runs exceeded all three limits under
-both budgets. The measured quality gain leaves the resource gate unmet.
-The current #429 contract applies.
+both budgets used for the experiment. Under the subsequently approved
+[#428 budget](ner-baseline.md) of 75 ms CPU, 95 ms p95 and 1792 MiB RSS,
+all six recorded runs meet both time limits and exceed the memory limit.
+This comparison uses the original measurements.
