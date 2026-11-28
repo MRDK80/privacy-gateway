@@ -96,9 +96,9 @@ each run to meet:
 | Warm latency | 95 ms/document | Nearest-rank p95 wall time over individual detection calls |
 
 The owner approved this budget for #428 on 2026-11-22 after the #469
-measurements. ADR-469 preserves the original #429 limits (30 ms CPU per
-document, 50 ms warm p95 and 512 MiB peak RSS) and the alternative used for
-that experiment.
+measurements. [ADR-473](ADR-473-ner-org-selection.md) records the adopted
+configuration. The initial #429 budget was 30 ms CPU per document, 50 ms
+warm p95 and 512 MiB peak RSS.
 
 These limits define a single-core interactive evaluation budget for the
 fixture workload. Warm latency includes the detection call and excludes model
