@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from keyring.backends.Windows import DecodingCredential, WinVaultKeyring
 
 from privacy_gateway import signing_keys
 from privacy_gateway.keystore import KeystoreError
@@ -72,8 +74,9 @@ def test_rotation_retains_public_history_and_revocation(
     assert profile.sign(lambda _: _MESSAGE)[0] == second
     assert len(backend.entries) == 1
     [(service, name)] = backend.entries
-    assert service == "privacy_gateway.ed25519"
-    assert name.endswith(second.hex())
+    assert service.startswith("privacy_gateway.ed25519:")
+    assert service.endswith(second.hex())
+    assert name == "seed"
 
     backend.fail = "get"
     profile.verify(first, _MESSAGE + first, signature)
@@ -148,10 +151,10 @@ def test_corrupt_pending_seed_never_changes_active_key(
     profile.activate(first)
     pending = profile.stage_rotation()
     first_entry = next(
-        entry for entry in backend.entries if entry[1].endswith(first.hex())
+        entry for entry in backend.entries if entry[0].endswith(first.hex())
     )
     pending_entry = next(
-        entry for entry in backend.entries if entry[1].endswith(pending.hex())
+        entry for entry in backend.entries if entry[0].endswith(pending.hex())
     )
     backend.entries[pending_entry] = backend.entries[first_entry]
     with pytest.raises(KeystoreError, match="invalid or unavailable"):
@@ -241,3 +244,62 @@ def test_revoking_active_key_disables_verification_before_seed_cleanup(
     replacement = reopened.stage_rotation()
     reopened.activate(replacement)
     assert reopened.sign(lambda _: _MESSAGE)[0] == replacement
+
+
+def test_winvault_isolates_slots_during_overlapping_rotations(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Exercise WinVault's actual service/username logic with in-memory native I/O.
+    vault = object.__new__(WinVaultKeyring)
+    targets: dict[str, DecodingCredential] = {}
+    after_read: Callable[[], None] | None = None
+
+    def read(_vault: WinVaultKeyring, target: str) -> DecodingCredential | None:
+        nonlocal after_read
+        result = targets.get(target)
+        if after_read is not None:
+            interleave, after_read = after_read, None
+            interleave()
+        return result
+
+    def write(_vault: WinVaultKeyring, target: str, name: str, value: str) -> None:
+        targets[target] = DecodingCredential(
+            UserName=name, CredentialBlob=value.encode("utf-16")
+        )
+
+    def delete(_vault: WinVaultKeyring, target: str) -> None:
+        del targets[target]
+
+    monkeypatch.setattr(WinVaultKeyring, "_read_credential", read)
+    monkeypatch.setattr(WinVaultKeyring, "_set_password", write)
+    monkeypatch.setattr(WinVaultKeyring, "_delete_password", delete)
+    monkeypatch.setattr("keyring.get_keyring", lambda: vault)
+    left_directory = tmp_path / "left"
+    right_directory = tmp_path / "right"
+    left_directory.mkdir(mode=0o700)
+    right_directory.mkdir(mode=0o700)
+    left, right = SigningKeys(left_directory), SigningKeys(right_directory)
+
+    retired = left.stage_rotation()
+    left.activate(retired)
+    right_active = right.stage_rotation()
+    right.activate(right_active)
+    right_pending: list[bytes] = []
+
+    # Pause the left write after reading the physical service target, then let
+    # the other profile finish its write before the left profile resumes.
+    def stage_right() -> None:
+        right_pending.append(right.stage_rotation())
+
+    after_read = stage_right
+    left_pending = left.stage_rotation()
+    [right_next] = right_pending
+    left.activate(left_pending)
+    right.activate(right_next)
+
+    assert left.sign(lambda _: _MESSAGE)[0] == left_pending
+    assert right.sign(lambda _: _MESSAGE)[0] == right_next
+    assert len(targets) == 2
+    left.revoke(left_pending)
+    assert len(targets) == 1
+    assert right.sign(lambda _: _MESSAGE)[0] == right_next

@@ -34,7 +34,8 @@ if sys.platform == "win32":
 else:
     import fcntl
 
-_SERVICE = "privacy_gateway.ed25519"
+_SERVICE_PREFIX = "privacy_gateway.ed25519"
+_SEED_USERNAME = "seed"
 _STATES = frozenset({"active", "verify-only", "revoked"})
 
 
@@ -228,12 +229,13 @@ class SigningKeys:
                 except OSError:
                     pass
 
-    def _name(self, kid: bytes) -> str:
-        return f"{self._namespace}:{kid.hex()}"
+    def _service(self, kid: bytes) -> str:
+        # WinVault uses the service as its primary credential target.
+        return f"{_SERVICE_PREFIX}:{self._namespace}:{kid.hex()}"
 
     def _load_seed(self, kid: bytes) -> Ed25519PrivateKey | None:
         try:
-            raw = _get_backend().get_password(_SERVICE, self._name(kid))
+            raw = _get_backend().get_password(self._service(kid), _SEED_USERNAME)
             if raw is None:
                 return None
             key = Ed25519PrivateKey.from_private_bytes(_hex32(raw))
@@ -247,7 +249,7 @@ class SigningKeys:
         try:
             backend = _get_backend()
             backend.set_password(
-                _SERVICE, self._name(kid), key.private_bytes_raw().hex()
+                self._service(kid), _SEED_USERNAME, key.private_bytes_raw().hex()
             )
         except Exception:
             raise KeystoreError("Signing key could not be stored.") from None
@@ -255,12 +257,12 @@ class SigningKeys:
     def _delete_seed(self, kid: bytes) -> None:
         try:
             backend = _get_backend()
-            name = self._name(kid)
-            if backend.get_password(_SERVICE, name) is not None:
+            service = self._service(kid)
+            if backend.get_password(service, _SEED_USERNAME) is not None:
                 try:
-                    backend.delete_password(_SERVICE, name)
+                    backend.delete_password(service, _SEED_USERNAME)
                 except PasswordDeleteError:
-                    if backend.get_password(_SERVICE, name) is not None:
+                    if backend.get_password(service, _SEED_USERNAME) is not None:
                         raise
         except Exception:
             raise KeystoreError("Retired signing key could not be removed.") from None
