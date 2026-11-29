@@ -248,6 +248,7 @@ def restore_text(
         if not loc_route:
             raise
         raise ConfigurationError("Invalid manifest record in LOC route.") from None
+    has_location = False
     for entry in entries:
         is_location = entry.entity_type == EntityType.LOC
         has_location_token = entry.token.strip("[]").startswith("LOC_")
@@ -256,6 +257,9 @@ def restore_text(
                 raise ConfigurationError("LOC requires route format 1.2.")
             if not is_location or not _LOC_TOKEN_RE.fullmatch(entry.token):
                 raise ConfigurationError("Invalid LOC token in manifest.")
+            has_location = True
+    if loc_route and not has_location:
+        raise ConfigurationError("LOC route requires a LOC record.")
 
     # Строим словарь token -> plaintext через decrypt_multi (ADR-23)
     value_map: dict[str, str] = {}

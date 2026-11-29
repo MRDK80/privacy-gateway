@@ -166,3 +166,40 @@ def test_same_value_of_different_types_gets_distinct_tokens(
         text, "synthetic", RoutingConfig(), generate_key(), tmp_path
     ).status == ProcessingStatus.OK
     assert (tmp_path / "prompt.txt").read_text(encoding="utf-8") == "[ORG_1] at [LOC_1]"
+
+
+@pytest.mark.parametrize("manifest_kind", ["empty", "object", "org"])
+def test_loc_route_requires_location_record(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, manifest_kind: str
+) -> None:
+    text = "Asterwick"
+    key = generate_key()
+    monkeypatch.setattr("privacy_gateway.restore.get_all_keys", lambda: [key])
+    findings = []
+    if manifest_kind == "org":
+        findings = [
+            DetectedEntity(
+                EntityType.ORG, 0, len(text), DetectionConfidence.HIGH,
+                "test", "org"
+            )
+        ]
+    monkeypatch.setattr("privacy_gateway.pipeline.detect_entities", lambda *_: findings)
+    result = prepare_pipeline(text, "synthetic", RoutingConfig(), key, tmp_path)
+    assert result.status == ProcessingStatus.OK
+    assert result.route_path is not None and result.prompt_path is not None
+    manifest = tmp_path / "manifest.json"
+    if manifest_kind == "object":
+        manifest.write_text("{}", encoding="utf-8")
+    prompt = result.prompt_path.read_text(encoding="utf-8")
+    route = result.route_path
+    data = json.loads(route.read_text(encoding="utf-8"))
+    assert data["format_version"] == "1.1"
+    data["manifest_sha256"] = hashlib.sha256(manifest.read_bytes()).hexdigest()
+    route.write_text(json.dumps(data), encoding="utf-8")
+    if manifest_kind != "object":
+        assert restore_text(prompt, route).restored_text == text
+
+    data["format_version"] = "1.2"
+    route.write_text(json.dumps(data), encoding="utf-8")
+    with pytest.raises(ConfigurationError, match="LOC route requires a LOC record"):
+        restore_text(prompt, route)
