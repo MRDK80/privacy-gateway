@@ -64,6 +64,13 @@ class _Registry:
         )
 
 
+def _owner_controlled(info: os.stat_result) -> bool:
+    if sys.platform == "win32":
+        # The trusted caller provisions the profile directory's ACL.
+        return True
+    return info.st_uid == os.getuid() and not info.st_mode & 0o022
+
+
 def _kid(public: bytes) -> bytes:
     return hashlib.sha256(public).digest()
 
@@ -133,9 +140,7 @@ class SigningKeys:
             info = self._directory.stat()
             if not self._directory.is_dir():
                 raise SigningRegistryError("Signing profile requires a directory.")
-            if os.name == "posix" and (
-                info.st_uid != os.getuid() or info.st_mode & 0o022
-            ):
+            if not _owner_controlled(info):
                 raise SigningRegistryError(
                     "Signing profile directory is not owner-controlled."
                 )
@@ -178,10 +183,7 @@ class SigningKeys:
             if self._registry_path.is_symlink():
                 raise SigningRegistryError("Invalid signing key registry.")
             info = self._registry_path.stat()
-            if not stat.S_ISREG(info.st_mode) or (
-                os.name == "posix"
-                and (info.st_uid != os.getuid() or info.st_mode & 0o022)
-            ):
+            if not stat.S_ISREG(info.st_mode) or not _owner_controlled(info):
                 raise SigningRegistryError("Signing registry is not owner-controlled.")
             return _parse_registry(self._registry_path.read_text(encoding="utf-8"))
         except FileNotFoundError:
