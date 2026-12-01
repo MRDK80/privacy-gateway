@@ -221,7 +221,9 @@ def restore_text(
             verify_manifest_integrity(
                 route_data, manifest_path, snapshot=manifest_snapshot
             )
-        except (ValueError, TypeError, RecursionError, RuntimeError, OSError):
+        except ConfigurationError:
+            raise ArtifactIntegrityError("Legacy integrity check failed.") from None
+        except (ValueError, TypeError, RuntimeError, OSError):
             raise ConfigurationError(
                 "Invalid or unavailable legacy artifact pair."
             ) from None

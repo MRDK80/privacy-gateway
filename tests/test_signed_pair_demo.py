@@ -74,3 +74,38 @@ def test_signed_round_trip_and_refusal(
     finally:
         gateway.discard(pair.context)
         gateway.discard(other.context)
+
+
+def test_legacy_digest_diagnostics_are_redacted(
+    signing_profile: Path,
+    tmp_path: Path,
+    fernet_key: bytes,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    import traceback
+
+    monkeypatch.setattr("privacy_gateway.keystore.get_key", lambda: fernet_key)
+    gateway = PrivacyGateway(
+        GatewayConfig(workspace_dir=tmp_path, signing_profile_dir=signing_profile)
+    )
+    pair = gateway.prepare("Synthetic email owner@example.test")
+    marker = "synthetic-sensitive-field"
+    try:
+        route = pair.context._route_path
+        metadata = json.loads(route.read_bytes())
+        metadata.update(format_version="1.1", manifest_sha256=marker)
+        route.write_text(json.dumps(metadata), encoding="utf-8")
+        reply = tmp_path / "reply.txt"
+        reply.write_text(pair.text, encoding="utf-8")
+        assert (
+            run_cli("restore", str(reply), "--route", str(route), "--legacy-unsigned")
+            == 3
+        )
+        captured = capsys.readouterr()
+        assert marker not in captured.err + captured.out
+        with pytest.raises(IntegrityError) as failure:
+            gateway.restore(pair.text, context=pair.context, legacy_unsigned=True)
+        assert marker not in "".join(traceback.format_exception(failure.value))
+    finally:
+        gateway.discard(pair.context)
