@@ -32,10 +32,11 @@ is not an installation-readiness check.
 ## Lifecycle
 
 The following sketch assumes an available allowed keyring with an existing key.
+`profile_dir` is the operator-selected profile directory (a Path).
 `text`, `correlation_id` and `external_processor` come from the consumer:
 
 ```python
-gateway = PrivacyGateway(GatewayConfig())
+gateway = PrivacyGateway(GatewayConfig(signing_profile_dir=profile_dir))
 
 prepared = gateway.prepare(text, correlation_id=correlation_id)
 
@@ -57,7 +58,7 @@ cleanup after exceptions. There is no `PrivacyGateway` context-manager API.
 
 | Model | Fields | Purpose |
 | --- | --- | --- |
-| `GatewayConfig` | routing_config_path, entities_config_path, workspace_dir, strict, keep_artifacts | Instance configuration |
+| `GatewayConfig` | routing_config_path, entities_config_path, workspace_dir, strict, keep_artifacts, signing_profile_dir | Instance configuration |
 | `PreparedPayload` | text, context, correlation_id, token_count | Protected text and local restoration context |
 | `RestoredPayload` | text, correlation_id, tokens_restored, tokens_missing | Sensitive restored text and counts |
 | `RestoreContext` | No public data fields | Opaque reference to protected artifacts |
@@ -109,6 +110,16 @@ operation state between calls, reloads routing per call, requests keys for each
 operation and uses disjoint workspaces. Frozen models can be passed between
 threads. This is not a cross-process keyring-rotation transaction guarantee.
 
+## Signing profile and legacy archives
+
+Pass an owner-controlled profile directory outside the artifact workspace in
+`GatewayConfig(signing_profile_dir=...)` for signed prepare and restore.
+A missing or invalid profile raises `ConfigurationError`. Missing private
+keys or a failed key store raise `KeyStoreError`. Authentication failure
+raises `IntegrityError` before any restored text is returned. For one trusted
+legacy archive use `gateway.restore(text, context=context, legacy_unsigned=True)`.
+This accepts only 1.0–1.2 and never activates automatically.
+
 ## Strict mode and fail closed
 
 - `prepare` returns no protected payload when a secret, blocking rule or failed
@@ -152,7 +163,7 @@ from privacy_gateway import (
     StrictTokenError,
 )
 
-gateway = PrivacyGateway()
+gateway = PrivacyGateway(GatewayConfig(signing_profile_dir=profile_dir))
 
 try:
     prepared = gateway.prepare(text)

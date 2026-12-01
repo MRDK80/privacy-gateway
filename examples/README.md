@@ -6,6 +6,8 @@ Reproducible public-library examples run locally on synthetic data without
 network calls. `05_key_rotation.md` and `06_cli_round_trip.md` are command guides,
 not executable scripts; key management/rotation affects the current system keyring.
 
+Provision the local `./signing-profile` once as described in the [quickstart](../README.md).
+
 <!-- pgw-section: provider-boundary -->
 ## Safety requirements
 
@@ -192,9 +194,9 @@ pgw key status
 Commands in the scenario:
 
 ```bash
-pgw prepare request.txt --out ./work
+pgw prepare --signing-profile ./signing-profile request.txt --out ./work
 pgw key rotate
-pgw restore reply.txt --route ./work/route.json
+pgw restore --signing-profile ./signing-profile reply.txt --route ./work/route.json
 pgw key rotate
 ```
 
@@ -223,14 +225,14 @@ pgw key status
 Commands in the scenario:
 
 ```bash
-pgw prepare ./pgw_demo/request.txt --out ./pgw_demo/work
-pgw restore ./pgw_demo/reply.txt \
+pgw prepare --signing-profile ./signing-profile ./pgw_demo/request.txt --out ./pgw_demo/work
+pgw restore --signing-profile ./signing-profile ./pgw_demo/reply.txt \
   --route ./pgw_demo/work/route.json \
   --out ./pgw_demo/restored.txt
 rm -rf ./pgw_demo
 ```
 
-Exit 0: prepared three artifacts or restored output. Exit 3: collision without
+Exit 0: prepared four artifacts or restored output. Exit 3: collision without
 `--overwrite`, invalid input/configuration or argparse usage. Exit 4: unavailable
 key or disallowed backend. Exit 5: strict rejection of unknown/malformed tokens.
 Prompt/route and token reports exclude source values, restored text contains them,
