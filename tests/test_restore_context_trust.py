@@ -51,10 +51,13 @@ def mock_keyring(fernet_key: bytes) -> Iterator[bytes]:
             yield fernet_key
 
 
-def _gateway(base: Path, *, keep_artifacts: bool = False) -> PrivacyGateway:
+def _gateway(
+    signing_profile: Path, base: Path, *, keep_artifacts: bool = False
+) -> PrivacyGateway:
     base.mkdir(parents=True, exist_ok=True)
     return PrivacyGateway(
         GatewayConfig(
+            signing_profile_dir=signing_profile,
             entities_config_path=_ENTITIES_CONFIG,
             workspace_dir=base,
             keep_artifacts=keep_artifacts,
@@ -104,11 +107,12 @@ def _forge_token(context: RestoreContext, **changes: object) -> str:
 
 
 def test_valid_owned_context_is_discarded(
+    signing_profile: Path,
     tmp_path: Path, mock_keyring: bytes
 ) -> None:
     """Валидный owned workspace удаляется, посторонние пути не затронуты."""
     base = tmp_path / "base"
-    gateway = _gateway(base)
+    gateway = _gateway(signing_profile, base)
     victim = _victim(tmp_path)
     prepared = gateway.prepare(SYNTH_TEXT)
     workspace = _workspace_of(base)
@@ -120,11 +124,12 @@ def test_valid_owned_context_is_discarded(
 
 
 def test_valid_token_round_trip_can_discard(
+    signing_profile: Path,
     tmp_path: Path, mock_keyring: bytes
 ) -> None:
     """Контекст, прошедший сериализацию, сохраняет право на удаление."""
     base = tmp_path / "base"
-    gateway = _gateway(base)
+    gateway = _gateway(signing_profile, base)
     prepared = gateway.prepare(SYNTH_TEXT)
     workspace = _workspace_of(base)
 
@@ -135,6 +140,7 @@ def test_valid_token_round_trip_can_discard(
 
 
 def test_discard_works_without_keystore(
+    signing_profile: Path,
     tmp_path: Path, mock_keyring: bytes
 ) -> None:
     """Освобождение ресурсов не зависит от доступности ключа (#43).
@@ -143,7 +149,7 @@ def test_discard_works_without_keystore(
     заблокированном хранилище: иначе защищённые артефакты останутся на диске.
     """
     base = tmp_path / "base"
-    gateway = _gateway(base)
+    gateway = _gateway(signing_profile, base)
     prepared = gateway.prepare(SYNTH_TEXT)
     workspace = _workspace_of(base)
 
@@ -161,11 +167,12 @@ def test_discard_works_without_keystore(
 
 
 def test_repeated_discard_is_idempotent(
+    signing_profile: Path,
     tmp_path: Path, mock_keyring: bytes
 ) -> None:
     """Повторное освобождение не поднимает ошибку и ничего не трогает."""
     base = tmp_path / "base"
-    gateway = _gateway(base)
+    gateway = _gateway(signing_profile, base)
     victim = _victim(tmp_path)
     prepared = gateway.prepare(SYNTH_TEXT)
 
@@ -176,11 +183,12 @@ def test_repeated_discard_is_idempotent(
 
 
 def test_keep_artifacts_preserves_workspace(
+    signing_profile: Path,
     tmp_path: Path, mock_keyring: bytes
 ) -> None:
     """При keep_artifacts артефакты остаются, ошибки нет."""
     base = tmp_path / "base"
-    gateway = _gateway(base, keep_artifacts=True)
+    gateway = _gateway(signing_profile, base, keep_artifacts=True)
     prepared = gateway.prepare(SYNTH_TEXT)
     workspace = _workspace_of(base)
 
@@ -195,11 +203,12 @@ def test_keep_artifacts_preserves_workspace(
 
 
 def test_tampered_path_in_token_fails_closed(
+    signing_profile: Path,
     tmp_path: Path, mock_keyring: bytes
 ) -> None:
     """Подмена пути в сериализованном контексте не удаляет ничего."""
     base = tmp_path / "base"
-    gateway = _gateway(base)
+    gateway = _gateway(signing_profile, base)
     victim = _victim(tmp_path)
     prepared = gateway.prepare(SYNTH_TEXT)
     workspace = _workspace_of(base)
@@ -216,11 +225,12 @@ def test_tampered_path_in_token_fails_closed(
 
 
 def test_tampered_signature_fails_closed(
+    signing_profile: Path,
     tmp_path: Path, mock_keyring: bytes
 ) -> None:
     """Изменённый код аутентичности не даёт права на удаление."""
     base = tmp_path / "base"
-    gateway = _gateway(base)
+    gateway = _gateway(signing_profile, base)
     prepared = gateway.prepare(SYNTH_TEXT)
     workspace = _workspace_of(base)
 
@@ -235,11 +245,12 @@ def test_tampered_signature_fails_closed(
 
 
 def test_missing_signature_is_rejected(
+    signing_profile: Path,
     tmp_path: Path, mock_keyring: bytes
 ) -> None:
     """Контекст без кода аутентичности отклоняется при разборе токена."""
     base = tmp_path / "base"
-    gateway = _gateway(base)
+    gateway = _gateway(signing_profile, base)
     prepared = gateway.prepare(SYNTH_TEXT)
     workspace = _workspace_of(base)
 
@@ -294,11 +305,12 @@ def test_corrupted_serialization_is_public_error(
 
 
 def test_absolute_path_outside_base_fails_closed(
+    signing_profile: Path,
     tmp_path: Path, mock_keyring: bytes
 ) -> None:
     """Подложенный маркер и верная подпись не выводят удаление за базу."""
     base = tmp_path / "base"
-    gateway = _gateway(base)
+    gateway = _gateway(signing_profile, base)
     victim = _victim(tmp_path)
     prepared = gateway.prepare(SYNTH_TEXT)
     secret = _plant_marker(victim, prepared.context._handle)
@@ -312,11 +324,12 @@ def test_absolute_path_outside_base_fails_closed(
 
 
 def test_traversal_outside_base_fails_closed(
+    signing_profile: Path,
     tmp_path: Path, mock_keyring: bytes
 ) -> None:
     """Компонент ``..`` не выводит удаление за доверенную базу."""
     base = tmp_path / "base"
-    gateway = _gateway(base)
+    gateway = _gateway(signing_profile, base)
     victim = _victim(tmp_path)
     prepared = gateway.prepare(SYNTH_TEXT)
     secret = _plant_marker(victim, prepared.context._handle)
@@ -334,11 +347,12 @@ def test_traversal_outside_base_fails_closed(
 
 
 def test_sibling_prefix_directory_fails_closed(
+    signing_profile: Path,
     tmp_path: Path, mock_keyring: bytes
 ) -> None:
     """Sibling внутри базы с чужим handle не удаляется."""
     base = tmp_path / "base"
-    gateway = _gateway(base)
+    gateway = _gateway(signing_profile, base)
     prepared = gateway.prepare(SYNTH_TEXT)
     workspace = _workspace_of(base)
     sibling = base / f"{workspace.name}-extra"
@@ -355,11 +369,12 @@ def test_sibling_prefix_directory_fails_closed(
 
 
 def test_declared_base_must_match_configuration(
+    signing_profile: Path,
     tmp_path: Path, mock_keyring: bytes
 ) -> None:
     """Доверенная база не берётся из токена: подмена базы отклоняется."""
     base = tmp_path / "base"
-    gateway = _gateway(base)
+    gateway = _gateway(signing_profile, base)
     victim = _victim(tmp_path)
     prepared = gateway.prepare(SYNTH_TEXT)
     secret = _plant_marker(victim, prepared.context._handle)
@@ -378,13 +393,14 @@ def test_declared_base_must_match_configuration(
 
 
 def test_foreign_ownership_scope_fails_closed(
+    signing_profile: Path,
     tmp_path: Path, mock_keyring: bytes
 ) -> None:
     """Контекст другой области владения не удаляет её рабочий каталог."""
     base_a = tmp_path / "base-a"
     base_b = tmp_path / "base-b"
-    gateway_a = _gateway(base_a)
-    gateway_b = _gateway(base_b)
+    gateway_a = _gateway(signing_profile, base_a)
+    gateway_b = _gateway(signing_profile, base_b)
     prepared = gateway_a.prepare(SYNTH_TEXT)
     workspace = _workspace_of(base_a)
 
@@ -395,11 +411,12 @@ def test_foreign_ownership_scope_fails_closed(
 
 
 def test_missing_owner_marker_fails_closed(
+    signing_profile: Path,
     tmp_path: Path, mock_keyring: bytes
 ) -> None:
     """Каталог без маркера владения не удаляется."""
     base = tmp_path / "base"
-    gateway = _gateway(base)
+    gateway = _gateway(signing_profile, base)
     prepared = gateway.prepare(SYNTH_TEXT)
     workspace = _workspace_of(base)
     (workspace / trust.OWNER_MARKER_NAME).unlink()
@@ -411,11 +428,12 @@ def test_missing_owner_marker_fails_closed(
 
 
 def test_tampered_owner_marker_fails_closed(
+    signing_profile: Path,
     tmp_path: Path, mock_keyring: bytes
 ) -> None:
     """Подделанный маркер владения не проходит проверку."""
     base = tmp_path / "base"
-    gateway = _gateway(base)
+    gateway = _gateway(signing_profile, base)
     prepared = gateway.prepare(SYNTH_TEXT)
     workspace = _workspace_of(base)
     marker = workspace / trust.OWNER_MARKER_NAME
@@ -432,11 +450,12 @@ def test_tampered_owner_marker_fails_closed(
 
 
 def test_marker_with_foreign_handle_fails_closed(
+    signing_profile: Path,
     tmp_path: Path, mock_keyring: bytes
 ) -> None:
     """Маркер с чужим handle не подтверждает владение."""
     base = tmp_path / "base"
-    gateway = _gateway(base)
+    gateway = _gateway(signing_profile, base)
     prepared = gateway.prepare(SYNTH_TEXT)
     workspace = _workspace_of(base)
     marker = workspace / trust.OWNER_MARKER_NAME
@@ -467,11 +486,12 @@ def _symlinks_supported(root: Path) -> bool:
 
 
 def test_workspace_replaced_by_symlink_fails_closed(
+    signing_profile: Path,
     tmp_path: Path, mock_keyring: bytes
 ) -> None:
     """Подмена рабочего каталога ссылкой не удаляет внешнюю цель."""
     base = tmp_path / "base"
-    gateway = _gateway(base)
+    gateway = _gateway(signing_profile, base)
     if not _symlinks_supported(tmp_path):
         pytest.skip("Файловая система или права не поддерживают ссылки.")
 
@@ -500,11 +520,12 @@ def test_workspace_replaced_by_symlink_fails_closed(
 
 
 def test_trust_failure_message_leaks_nothing(
+    signing_profile: Path,
     tmp_path: Path, mock_keyring: bytes
 ) -> None:
     """Отказ доверенности не раскрывает значения, секреты и пути."""
     base = tmp_path / "base"
-    gateway = _gateway(base)
+    gateway = _gateway(signing_profile, base)
     victim = _victim(tmp_path)
     prepared = gateway.prepare(SYNTH_TEXT)
     secret = _plant_marker(victim, prepared.context._handle)

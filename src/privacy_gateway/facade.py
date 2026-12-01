@@ -27,6 +27,7 @@ from privacy_gateway import keystore as _keystore
 from privacy_gateway import pipeline as _pipeline
 from privacy_gateway import restore as _restore
 from privacy_gateway import routing as _routing
+from privacy_gateway.artifact_signing import signing_profile
 from privacy_gateway.exceptions import (
     ConfigurationError,
     DetectionError,
@@ -38,6 +39,7 @@ from privacy_gateway.exceptions import (
 from privacy_gateway.models import ConfigurationError as _InternalConfigurationError
 from privacy_gateway.models import ProcessingStatus as _ProcessingStatus
 from privacy_gateway.models import RestoreStrictError as _InternalStrictError
+from privacy_gateway.signing_keys import SigningRegistryError
 
 __all__ = [
     "CONTEXT_FORMAT_VERSION",
@@ -67,6 +69,7 @@ class GatewayConfig:
     strict: Strict fail-closed restoration, disabled only by explicit consumer choice.
     keep_artifacts: Preserve artifacts when releasing context; removal is the
         consumer's responsibility.
+    signing_profile_dir: Operator-selected local profile outside the artifacts.
     """
 
     routing_config_path: Path | None = None
@@ -74,6 +77,7 @@ class GatewayConfig:
     workspace_dir: Path | None = None
     strict: bool = True
     keep_artifacts: bool = False
+    signing_profile_dir: Path | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -273,11 +277,18 @@ class PrivacyGateway:
                 Failure cleanup follows the documented artifact-cleanup guarantees.
         """
         routing_cfg = self._load_routing()
-        key = self._load_key()
         handle = secrets.token_hex(16)
         workspace = self._create_workspace(handle)
 
         try:
+            signing_profile(self._config.signing_profile_dir, workspace)
+            try:
+                key = _keystore.get_key()
+            except _keystore.KeystoreError:
+                raise
+            except Exception:
+                # Native keyring plugins may include sensitive details in errors.
+                raise _keystore.KeystoreError("Key store is unavailable.") from None
             result = _pipeline.prepare_pipeline(
                 text=text,
                 source_ref=_SOURCE_REF,
@@ -285,8 +296,15 @@ class PrivacyGateway:
                 key=key,
                 out_dir=workspace,
                 overwrite=False,
+                signing_profile_dir=self._config.signing_profile_dir,
                 entities_config_path=self._config.entities_config_path,
             )
+        except SigningRegistryError as exc:
+            self._remove_workspace(workspace)
+            raise ConfigurationError("Invalid or unavailable signing profile.") from exc
+        except _keystore.KeystoreError as exc:
+            self._remove_workspace(workspace)
+            raise KeyStoreError("Key is unavailable.") from exc
         except _InternalConfigurationError as exc:
             self._remove_workspace(workspace)
             raise ConfigurationError(
@@ -364,6 +382,7 @@ class PrivacyGateway:
         *,
         context: RestoreContext,
         correlation_id: str | None = None,
+        legacy_unsigned: bool = False,
     ) -> RestoredPayload:
         """Restore source values in an external response.
 
@@ -373,17 +392,23 @@ class PrivacyGateway:
         Args:
             text: Untrusted external response.
             context: Opaque context returned by prepare.
+            legacy_unsigned: Explicitly restore a trusted legacy 1.x archive.
             correlation_id: Optional identifier, defaulting to the context's value.
 
         Returns:
             RestoredPayload containing sensitive plaintext and token counts.
 
         Raises:
+            ConfigurationError: Missing or invalid trusted profile or restore mode.
             RestoreError: Invalid context or restoration cannot complete.
             StrictTokenError: Unknown or malformed response token in strict mode.
             IntegrityError: Artifact validation failed; no plaintext returned.
             KeyStoreError: Key unavailable in the key store.
         """
+        if not isinstance(legacy_unsigned, bool):
+            raise ConfigurationError("Invalid archive mode.")
+        if not legacy_unsigned and self._config.signing_profile_dir is None:
+            raise ConfigurationError("A signing profile is required.")
         effective_id = (
             correlation_id
             if correlation_id is not None
@@ -399,11 +424,15 @@ class PrivacyGateway:
                 route_path=route_path,
                 manifest_path_override=None,
                 strict=self._config.strict,
+                signing_profile_dir=self._config.signing_profile_dir,
+                legacy_unsigned=legacy_unsigned,
             )
         except _InternalStrictError as exc:
             raise StrictTokenError(
                 "Строгий режим: внешний ответ содержит недопустимые токены."
             ) from exc
+        except SigningRegistryError as exc:
+            raise ConfigurationError("Invalid or unavailable signing profile.") from exc
         except _keystore.KeystoreError as exc:
             raise KeyStoreError(
                 "Ключ недоступен в хранилище ключей."
@@ -527,15 +556,6 @@ class PrivacyGateway:
         except Exception as exc:  # noqa: BLE001
             raise ConfigurationError(
                 "Не удалось загрузить конфигурацию маршрутизации."
-            ) from exc
-
-    def _load_key(self) -> bytes:
-        """Получить активный ключ на время одной операции."""
-        try:
-            return _keystore.get_key()
-        except _keystore.KeystoreError as exc:
-            raise KeyStoreError(
-                "Ключ недоступен в хранилище ключей."
             ) from exc
 
     def _create_workspace(self, handle: str) -> Path:

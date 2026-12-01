@@ -8,10 +8,13 @@ passed to the provider substitute; never context, manifests, keys or source text
 Run from the repository root: python examples/01_quickstart.py
 An active system-keyring key is required for manual runs: ``pgw key create``.
 Tests substitute a synthetic in-memory key instead of using the real keyring.
+Select a provisioned signing profile with PGW_EXAMPLE_SIGNING_PROFILE.
+The default example path is ./signing-profile.
 """
 
 from __future__ import annotations
 
+import os
 import tempfile
 from pathlib import Path
 
@@ -55,6 +58,9 @@ def main() -> int:
     base_dir = Path(tempfile.mkdtemp(prefix="pgw-quickstart-"))
     gateway = PrivacyGateway(
         GatewayConfig(
+            signing_profile_dir=Path(
+                os.environ.get("PGW_EXAMPLE_SIGNING_PROFILE", "signing-profile")
+            ),
             entities_config_path=ENTITIES_CONFIG,
             workspace_dir=base_dir,
             strict=True,

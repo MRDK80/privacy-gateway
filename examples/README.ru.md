@@ -3,7 +3,7 @@
 [English](README.md) | [Русский](README.ru.md)
 
 Translation of: README.md  
-Reviewed against commit: 9f0f1a93203940b84c5aa48a442506011a243d30  
+Reviewed against commit: 159575a761b7ad44c727cd076a8b3f1d9a4a5f70
 Translation status: current
 
 Раздел содержит воспроизводимые примеры публичного library API. Все
@@ -12,6 +12,8 @@ Translation status: current
 
 Исключение — `05_key_rotation.md` и `06_cli_round_trip.md`: управление
 ключом и сквозной сценарий CLI описаны командами, а не скриптом.
+
+Для команд ниже один раз создайте профиль `./signing-profile` по [инструкции](../README.ru.md).
 
 <!-- pgw-section: provider-boundary -->
 ## Требования безопасности
@@ -284,9 +286,9 @@ pgw key status
 Сценарий выполняется реальными командами:
 
 ```bash
-pgw prepare request.txt --out ./work
+pgw prepare --signing-profile ./signing-profile request.txt --out ./work
 pgw key rotate
-pgw restore reply.txt --route ./work/route.json
+pgw restore --signing-profile ./signing-profile reply.txt --route ./work/route.json
 pgw key rotate
 ```
 
@@ -337,8 +339,8 @@ pgw key status
 Сценарий выполняется реальными командами:
 
 ```bash
-pgw prepare ./pgw_demo/request.txt --out ./pgw_demo/work
-pgw restore ./pgw_demo/reply.txt \
+pgw prepare --signing-profile ./signing-profile ./pgw_demo/request.txt --out ./pgw_demo/work
+pgw restore --signing-profile ./signing-profile ./pgw_demo/reply.txt \
   --route ./pgw_demo/work/route.json \
   --out ./pgw_demo/restored.txt
 rm -rf ./pgw_demo
@@ -349,7 +351,7 @@ rm -rf ./pgw_demo
 
 Exit/result contract:
 
-- `0` — `prepare` создал три артефакта либо `restore` записал результат;
+- `0` — `prepare` создал четыре артефакта либо `restore` записал результат;
 - `3` — повторный `prepare` без `--overwrite`, ошибка входных данных или
   ошибка конфигурации; usage error argparse также даёт `3`;
 - `4` — ключ недоступен или backend keyring небезопасен;

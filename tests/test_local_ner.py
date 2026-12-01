@@ -42,7 +42,7 @@ def test_invalid_enablement_fails_closed(tmp_path: Path, section: str) -> None:
 
 @pytest.mark.parametrize("failure", ["missing", "incompatible", "inference"])
 def test_enabled_failure_publishes_no_output(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failure: str
+    signing_profile: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failure: str
 ) -> None:
     path = write_config(tmp_path)
     if failure == "missing":
@@ -71,7 +71,7 @@ def test_enabled_failure_publishes_no_output(
             RoutingConfig(),
             generate_key(),
             output,
-            entities_config_path=path,
+            entities_config_path=path, signing_profile_dir=signing_profile,
         )
     assert "synthetic probe value" not in str(exc.value)
     assert not output.exists()
@@ -86,7 +86,7 @@ def test_enabled_failure_publishes_no_output(
     ],
 )
 def test_overlap_requires_full_coverage(
-    tmp_path: Path,
+    signing_profile: Path, tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     model_interval: tuple[int, int, str],
     expected: ProcessingStatus,
@@ -104,7 +104,7 @@ def test_overlap_requires_full_coverage(
         RoutingConfig(),
         generate_key(),
         output,
-        entities_config_path=path,
+        entities_config_path=path, signing_profile_dir=signing_profile,
     )
     assert result.status == expected
     if expected == ProcessingStatus.BLOCKED:
@@ -116,7 +116,7 @@ def test_overlap_requires_full_coverage(
 
 
 def test_custom_policy_cannot_leak_recognized_person(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    signing_profile: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     config = write_config(tmp_path)
     monkeypatch.setattr(local_ner, "model_spans_for", lambda *_: {(0, 9, "PERSON")})
@@ -127,7 +127,7 @@ def test_custom_policy_cannot_leak_recognized_person(
         RoutingConfig(tokenize_types=["ORG"]),
         generate_key(),
         output,
-        entities_config_path=config,
+        entities_config_path=config, signing_profile_dir=signing_profile,
     )
     assert result.status == ProcessingStatus.BLOCKED
     assert not output.exists()
@@ -155,7 +155,7 @@ def test_detect_cli_reports_missing_model(
 
 
 def test_unconditional_block_covers_dropped_model_type(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    signing_profile: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     config = write_config(tmp_path, content="dictionary: {ORG: [Asterwick]}\n")
     monkeypatch.setattr(local_ner, "model_spans_for", lambda *_: {(0, 9, "LOC")})
@@ -167,7 +167,7 @@ def test_unconditional_block_covers_dropped_model_type(
         policy,
         generate_key(),
         output,
-        entities_config_path=config,
+        entities_config_path=config, signing_profile_dir=signing_profile,
     )
     assert result.status == ProcessingStatus.BLOCKED
     assert not output.exists()
@@ -198,7 +198,7 @@ def test_unconditional_block_covers_dropped_model_type(
     ],
 )
 def test_prepare_masks_selected_rejected_spans(
-    tmp_path: Path,
+    signing_profile: Path, tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     text: str,
     surface: str,
@@ -226,18 +226,23 @@ def test_prepare_masks_selected_rejected_spans(
         RoutingConfig(),
         key,
         tmp_path / "out",
-        entities_config_path=config,
+        entities_config_path=config, signing_profile_dir=signing_profile,
     )
     assert result.status == ProcessingStatus.OK
     assert result.prompt_path is not None and result.route_path is not None
     prompt = result.prompt_path.read_text(encoding="utf-8")
     assert prompt == expected
     monkeypatch.setattr("privacy_gateway.restore.get_all_keys", lambda: [key])
-    assert restore_text(prompt, result.route_path).restored_text == text
+    assert (
+        restore_text(
+            prompt, result.route_path, signing_profile_dir=signing_profile
+        ).restored_text
+        == text
+    )
 
 
 def test_supplemental_mask_preserves_accepted_token_type(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    signing_profile: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     import json
     from threading import Lock
@@ -254,8 +259,13 @@ def test_supplemental_mask_preserves_accepted_token_type(
     monkeypatch.setattr(local_ner, "_engine", lambda _: engine)
     key = generate_key()
     result = prepare_pipeline(
-        text, "synthetic", RoutingConfig(), key, tmp_path / "out",
+        text,
+        "synthetic",
+        RoutingConfig(),
+        key,
+        tmp_path / "out",
         entities_config_path=write_config(tmp_path),
+        signing_profile_dir=signing_profile,
     )
     assert result.status == ProcessingStatus.OK
     assert result.prompt_path is not None and result.route_path is not None
@@ -264,4 +274,9 @@ def test_supplemental_mask_preserves_accepted_token_type(
     route = json.loads(result.route_path.read_text(encoding="utf-8"))
     assert route["token_counts_by_type"] == {"PERSON": 1, "ORG": 1}
     monkeypatch.setattr("privacy_gateway.restore.get_all_keys", lambda: [key])
-    assert restore_text(prompt, result.route_path, strict=True).restored_text == text
+    assert (
+        restore_text(
+            prompt, result.route_path, strict=True, signing_profile_dir=signing_profile
+        ).restored_text
+        == text
+    )

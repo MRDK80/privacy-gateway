@@ -8,13 +8,12 @@
         strict: bool,
     ) -> RestoreResult
 
-Порядок проверок (обязателен; ADR-14, ADR-15):
-    1. Прочитать и разобрать route.json, проверить поддерживаемую версию.
-    2. Разрешить manifest_path относительно каталога route.json (ADR-15).
-    3. Вызвать verify_manifest_integrity — до загрузки, расшифровки, обработки.
-    4. Загрузить манифест, получить ключи из keyring, расшифровать записи.
-    5. Классифицировать токены в ответе LLM, применить подстановку.
-    6. Атомарно записать результат (ADR-12).
+Порядок проверок (ADR-434):
+    1. Выбрать режим по доверенной конфигурации вызывающей стороны.
+    2. В подписанном режиме проверить route.json.sig до разбора маршрута.
+    3. Разрешить путь манифеста и проверить SHA-256 выбранного снимка.
+    4. Получить Fernet-ключи и расшифровать записи проверенного снимка.
+    5. Классифицировать токены и выполнить подстановки.
 
 Классификация токенов:
     - Известный       — подставить значение во все вхождения.
@@ -43,9 +42,16 @@ import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from privacy_gateway.artifact_signing import (
+    SIGNED_ROUTE_VERSION,
+    ArtifactIntegrityError,
+    read_signed_manifest,
+    read_signed_route,
+    signing_profile,
+)
 from privacy_gateway.crypto import DecryptionError, decrypt_multi
 from privacy_gateway.keystore import KeyNotFoundError, KeystoreError, get_all_keys
-from privacy_gateway.manifest import load_manifest
+from privacy_gateway.manifest import decode_manifest
 from privacy_gateway.models import (
     ConfigurationError,
     EntityType,
@@ -169,28 +175,19 @@ def _substitute(
 
 
 def _load_manifest_multi_key(
-    manifest_path: Path,
+    manifest_snapshot: bytes,
     keys: list[bytes],
 ) -> list[ManifestEntry]:
     """Загрузить манифест, перебирая ключи до первого успешного (ADR-23).
 
     Обеспечивает чтение манифестов, созданных до ротации, без ручных действий.
     """
-    last_exc: DecryptionError | None = None
     for key in keys:
         try:
-            return load_manifest(manifest_path, key)
-        except DecryptionError as exc:
-            last_exc = exc
+            return decode_manifest(manifest_snapshot, key)
+        except DecryptionError:
             continue
-    raise ConfigurationError(
-        "Could not load manifest "
-        f"{manifest_path}"
-        ": none of the "
-        f"{len(keys)}"
-        " keys matched. Details: "
-        f"{last_exc}"
-    ) from last_exc
+    raise ConfigurationError("Could not decrypt manifest with available keys.")
 
 
 def restore_text(
@@ -198,6 +195,9 @@ def restore_text(
     route_path: Path,
     manifest_path_override: Path | None = None,
     strict: bool = True,
+    *,
+    signing_profile_dir: Path | None = None,
+    legacy_unsigned: bool = False,
 ) -> RestoreResult:
     """Восстановить исходный текст, подставив значения токенов.
 
@@ -207,58 +207,63 @@ def restore_text(
     """
     result = RestoreResult(strict=strict)
 
-    # --- 1. Прочитать и разобрать route.json ---
-    try:
-        route_raw = route_path.read_text(encoding="utf-8")
-    except OSError as exc:
-        raise ConfigurationError(
-            f"Cannot read route.json at {route_path}: {exc}"
-        ) from exc
-
-    try:
-        route_data: dict = json.loads(route_raw)  # type: ignore[type-arg]
-    except json.JSONDecodeError as exc:
-        raise ConfigurationError(
-            f"route.json is not valid JSON at {route_path}: {exc}"
-        ) from exc
-
-    # --- 2. Разрешить manifest_path (ADR-15) ---
-    manifest_path = _resolve_manifest_path(
-        route_data, route_path, manifest_path_override
-    )
-
-    # --- 3. verify_manifest_integrity — ДО любой загрузки/расшифровки ---
-    verify_manifest_integrity(route_data, manifest_path)
+    if legacy_unsigned:
+        try:
+            route_data = json.loads(route_path.read_text(encoding="utf-8"))
+            if not isinstance(route_data, dict) or route_data.get(
+                "format_version"
+            ) not in ("1.0", "1.1", LOC_ROUTE_FORMAT_VERSION):
+                raise ValueError
+            manifest_path = _resolve_manifest_path(
+                route_data, route_path, manifest_path_override
+            )
+            manifest_snapshot = manifest_path.read_bytes()
+            verify_manifest_integrity(
+                route_data, manifest_path, snapshot=manifest_snapshot
+            )
+        except (ValueError, TypeError, RecursionError, RuntimeError, OSError):
+            raise ConfigurationError(
+                "Invalid or unavailable legacy artifact pair."
+            ) from None
+    else:
+        keys_profile = signing_profile(signing_profile_dir, route_path.parent)
+        route_data = read_signed_route(keys_profile, route_path)
+        try:
+            manifest_path = _resolve_manifest_path(
+                route_data, route_path, manifest_path_override
+            )
+        except (ValueError, RuntimeError, OSError):
+            raise ArtifactIntegrityError("Invalid signed manifest path.") from None
+        manifest_snapshot = read_signed_manifest(
+            manifest_path, route_data.get("manifest_sha256")
+        )
 
     # --- 4. Получить все ключи, загрузить манифест через MultiFernet (ADR-23) ---
     try:
         keys = get_all_keys()
-    except KeyNotFoundError as exc:
-        raise KeystoreError(
-            "Fernet key not found in the system keyring. "
-            "Run 'pgw key create' to create one. Details: "
-            f"{exc}"
-        ) from exc
+    except KeyNotFoundError:
+        raise KeyNotFoundError("Fernet key is missing.") from None
+    except Exception:
+        raise KeystoreError("Fernet keyring is unavailable.") from None
 
     # Перебираем все ключи до первого успешного (ADR-23).
-    loc_route = route_data["format_version"] == LOC_ROUTE_FORMAT_VERSION
+    loc_required = route_data["format_version"] == LOC_ROUTE_FORMAT_VERSION
+    loc_allowed = loc_required or route_data["format_version"] == SIGNED_ROUTE_VERSION
     try:
-        entries = _load_manifest_multi_key(manifest_path, keys)
-    except (ValueError, KeyError, TypeError):
-        if not loc_route:
-            raise
-        raise ConfigurationError("Invalid manifest record in LOC route.") from None
+        entries = _load_manifest_multi_key(manifest_snapshot, keys)
+    except (ValueError, KeyError, TypeError, RecursionError):
+        raise ArtifactIntegrityError("Invalid manifest record.") from None
     has_location = False
     for entry in entries:
         is_location = entry.entity_type == EntityType.LOC
         has_location_token = entry.token.strip("[]").startswith("LOC_")
         if is_location or has_location_token:
-            if not loc_route:
+            if not loc_allowed:
                 raise ConfigurationError("LOC requires route format 1.2.")
             if not is_location or not _LOC_TOKEN_RE.fullmatch(entry.token):
                 raise ConfigurationError("Invalid LOC token in manifest.")
             has_location = True
-    if loc_route and not has_location:
+    if loc_required and not has_location:
         raise ConfigurationError("LOC route requires a LOC record.")
 
     # Строим словарь token -> plaintext через decrypt_multi (ADR-23)
@@ -267,13 +272,8 @@ def restore_text(
         token_key = entry.token.strip("[]")
         try:
             value_map[token_key] = decrypt_multi(entry.encrypted_value, keys)
-        except DecryptionError as exc:
-            raise ConfigurationError(
-                "Could not decrypt the manifest record for token "
-                f"{entry.token!r}"
-                ". Details: "
-                f"{exc}"
-            ) from exc
+        except DecryptionError:
+            raise ArtifactIntegrityError("Could not decrypt manifest record.") from None
 
     manifest_tokens = set(value_map.keys())
     result.tokens_expected = set(manifest_tokens)

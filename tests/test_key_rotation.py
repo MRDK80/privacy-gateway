@@ -178,7 +178,7 @@ def test_removed_key_makes_manifest_unreadable(
 
 
 def test_full_lifecycle(
-    safe_backend: _SafeBackendMock,
+    signing_profile: Path, safe_backend: _SafeBackendMock,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -213,7 +213,7 @@ def test_full_lifecycle(
         key=old_key,
         out_dir=out_dir,
         overwrite=False,
-        entities_config_path=entities_config,
+        entities_config_path=entities_config, signing_profile_dir=signing_profile,
     )
 
     assert pipeline_result.status == ProcessingStatus.OK, (
@@ -227,7 +227,7 @@ def test_full_lifecycle(
     result_before = restore_text(
         llm_response=prompt,
         route_path=route_path,
-        strict=False,
+        strict=False, signing_profile_dir=signing_profile,
     )
     assert "user@example.com" in (result_before.restored_text or ""), (
         "restore до ротации должен восстановить user@example.com"
@@ -238,7 +238,7 @@ def test_full_lifecycle(
     result_after = restore_text(
         llm_response=prompt,
         route_path=route_path,
-        strict=False,
+        strict=False, signing_profile_dir=signing_profile,
     )
     assert "user@example.com" in (result_after.restored_text or ""), (
         "FAIL (ADR-23): манифест ДО ротации должен читаться ПОСЛЕ ротации."
@@ -256,7 +256,7 @@ def test_exit_code_config_error(tmp_path: Path) -> None:
     assert code == 3, f"Ожидался код 3, получен {code}"
 
 
-def test_exit_code_keystore_error(tmp_path: Path) -> None:
+def test_exit_code_keystore_error(signing_profile: Path, tmp_path: Path) -> None:
     """Код 4: ключ не найден / недоступный backend в команде prepare."""
     source = input_file(tmp_path, "Send to user@example.com")
 
@@ -264,7 +264,9 @@ def test_exit_code_keystore_error(tmp_path: Path) -> None:
         "privacy_gateway.cli.get_key",
         side_effect=KeystoreError("backend unavailable"),
     ):
-        code = run_cli("prepare", str(source))
+        code = run_cli(
+            "prepare", str(source), "--signing-profile", str(signing_profile)
+        )
 
     assert code == 4, f"Ожидался код 4, получен {code}"
 
@@ -299,20 +301,20 @@ def test_exit_code_token_strict_failure(tmp_path: Path) -> None:
         return_value=[generate_key()],
     ):
         code = run_cli(
-            "restore", str(llm_file), "--route", str(route_file)
+            "restore", "--legacy-unsigned", str(llm_file), "--route", str(route_file)
         )
 
     assert code == 5, f"Ожидался код 5, получен {code}"
 
 
-def test_exit_codes_are_distinct(tmp_path: Path) -> None:
+def test_exit_codes_are_distinct(signing_profile: Path, tmp_path: Path) -> None:
     """Коды 3, 4, 5 различимы между собой."""
     bad_route = tmp_path / "route.json"
     bad_route.write_text("{\"broken\": true}", encoding="utf-8")
     llm_file = tmp_path / "llm.txt"
     llm_file.write_text("text", encoding="utf-8")
     code_3 = run_cli(
-        "restore", str(llm_file), "--route", str(bad_route)
+        "restore", "--legacy-unsigned", str(llm_file), "--route", str(bad_route)
     )
 
     source = input_file(tmp_path, "Send to user@example.com")
@@ -320,7 +322,9 @@ def test_exit_codes_are_distinct(tmp_path: Path) -> None:
         "privacy_gateway.cli.get_key",
         side_effect=KeystoreError("unavailable"),
     ):
-        code_4 = run_cli("prepare", str(source))
+        code_4 = run_cli(
+            "prepare", str(source), "--signing-profile", str(signing_profile)
+        )
 
     manifest_file2 = tmp_path / "manifest2.json"
     manifest_file2.write_text("[]", encoding="utf-8")
@@ -341,7 +345,8 @@ def test_exit_codes_are_distinct(tmp_path: Path) -> None:
         return_value=[generate_key()],
     ):
         code_5 = run_cli(
-            "restore", str(llm_unknown), "--route", str(route_file2)
+            "restore", "--legacy-unsigned", str(llm_unknown),
+            "--route", str(route_file2)
         )
 
     assert code_3 == 3, f"Ожидался 3, получен {code_3}"

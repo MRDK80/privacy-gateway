@@ -3,7 +3,7 @@
 [English](06_cli_round_trip.md) | [Русский](06_cli_round_trip.ru.md)
 
 Translation of: 06_cli_round_trip.md  
-Reviewed against commit: 2c85e3f2938df0528313b215f2c03fad4db2ef0b
+Reviewed against commit: 159575a761b7ad44c727cd076a8b3f1d9a4a5f70
 Translation status: current
 
 Сквозной сценарий CLI: подготовка запроса, локальная имитация внешнего
@@ -14,6 +14,8 @@ Translation status: current
 `pgw key create` изменяет системный keyring текущей учётной записи.
 Автоматическая проверка сценария выполняется в
 `tests/test_examples_cli_round_trip.py` на изолированном keystore.
+
+Для команд ниже один раз создайте профиль `./signing-profile` по [инструкции](../README.ru.md).
 
 <!-- pgw-section: provider-boundary -->
 ## Требования безопасности
@@ -73,7 +75,7 @@ New-Item -ItemType Directory -Force -Path .\pgw_demo | Out-Null
 ## Шаг 2. Подготовка запроса
 
 ```bash
-pgw prepare ./pgw_demo/request.txt --out ./pgw_demo/work
+pgw prepare --signing-profile ./signing-profile ./pgw_demo/request.txt --out ./pgw_demo/work
 ```
 
 Код `0`, stdout одной строкой:
@@ -82,8 +84,8 @@ pgw prepare ./pgw_demo/request.txt --out ./pgw_demo/work
 OK: <prompt.txt> / <route.json> / <manifest.json>
 ```
 
-В каталоге `./pgw_demo/work` появляются три файла: `prompt.txt`,
-`route.json` и `manifest.json`. Подкаталоги не создаются. Исходные
+В каталоге `./pgw_demo/work` появляются четыре файла: `prompt.txt`,
+`route.json`, `manifest.json` и отделённая подпись `route.json.sig`. Подкаталоги не создаются. Исходные
 значения отсутствуют в `prompt.txt` и в `route.json`; значения хранятся
 только в зашифрованных полях `manifest.json`.
 
@@ -114,7 +116,7 @@ Add-Content -Encoding utf8 .\pgw_demo\reply.txt "`nСтатус: заявка п
 ## Шаг 4. Восстановление
 
 ```bash
-pgw restore ./pgw_demo/reply.txt \
+pgw restore --signing-profile ./signing-profile ./pgw_demo/reply.txt \
   --route ./pgw_demo/work/route.json \
   --out ./pgw_demo/restored.txt
 ```
@@ -142,7 +144,7 @@ Bash:
 ```bash
 cp ./pgw_demo/work/prompt.txt ./pgw_demo/bad_reply.txt
 printf '\nСвяжитесь с [EMAIL_99].\n' >> ./pgw_demo/bad_reply.txt
-pgw restore ./pgw_demo/bad_reply.txt \
+pgw restore --signing-profile ./signing-profile ./pgw_demo/bad_reply.txt \
   --route ./pgw_demo/work/route.json \
   --out ./pgw_demo/bad_restored.txt
 ```
@@ -185,7 +187,7 @@ Remove-Item -Recurse -Force .\pgw_demo
 | Проверка ключа | `pgw key status` | `3` | stderr: ключ не найден |
 | Создание ключа | `pgw key create` | `0` | stdout: ключ создан |
 | Создание ключа | `pgw key create` повторно | `3` | stderr: ключ уже существует |
-| Подготовка | `pgw prepare` | `0` | stdout: `OK: ... / ... / ...`, три артефакта |
+| Подготовка | `pgw prepare` | `0` | stdout: `OK: ... / ... / ...`, четыре артефакта |
 | Подготовка | `pgw prepare` без `--overwrite` | `3` | stderr: префикс `BLOCKED:` |
 | Восстановление | `pgw restore --out` | `0` | stdout: `OK: <путь>`, отчёт в stderr |
 | Восстановление | неизвестный токен, строгий режим | `5` | stderr: строгий отказ, файла нет |
@@ -220,9 +222,9 @@ Remove-Item -Recurse -Force .\pgw_demo
 ## Автоматизация через JSON
 
 ```bash
-pgw --json prepare ./pgw_demo/request.txt --out ./pgw_demo/work
+pgw --json prepare --signing-profile ./signing-profile ./pgw_demo/request.txt --out ./pgw_demo/work
 pgw --json key status
-pgw --json restore ./pgw_demo/response.txt \
+pgw --json restore --signing-profile ./signing-profile ./pgw_demo/response.txt \
   --route ./pgw_demo/work/route.json \
   --out ./pgw_demo/restored.txt
 ```

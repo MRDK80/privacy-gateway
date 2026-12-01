@@ -4,13 +4,15 @@
 [English](05_key_rotation.md) | [Русский](05_key_rotation.ru.md)
 
 Translation of: 05_key_rotation.md  
-Reviewed against commit: 9f0f1a93203940b84c5aa48a442506011a243d30  
+Reviewed against commit: 159575a761b7ad44c727cd076a8b3f1d9a4a5f70
 Translation status: current
 
 Пример без исполняемого скрипта. Ротация изменяет
 системный keyring пользователя необратимо, поэтому сценарий описан как
 последовательность реальных команд, а не как файл `.py`, который можно
 запустить без последствий.
+
+Для команд ниже один раз создайте профиль `./signing-profile` по [инструкции](../README.ru.md).
 
 ## Почему здесь нет скрипта
 
@@ -63,7 +65,7 @@ pgw key create
 Подготовка запроса при ключе K0:
 
 ```bash
-pgw prepare request.txt --out ./work
+pgw prepare --signing-profile ./signing-profile request.txt --out ./work
 ```
 
 Ротация до K1:
@@ -75,7 +77,7 @@ pgw key rotate
 Восстановление запроса, подготовленного при K0:
 
 ```bash
-pgw restore reply.txt --route ./work/route.json
+pgw restore --signing-profile ./signing-profile reply.txt --route ./work/route.json
 ```
 
 Восстановление проходит без ручного перешифрования: `restore` перебирает

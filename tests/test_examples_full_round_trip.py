@@ -38,8 +38,11 @@ def _no_network(*args: object, **kwargs: object) -> NoReturn:
 
 
 @pytest.fixture()
-def temp_root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+def temp_root(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, signing_profile: Path,
+) -> Path:
     """Изолировать домашний каталог, временные файлы и сеть."""
+    monkeypatch.setenv("PGW_EXAMPLE_SIGNING_PROFILE", str(signing_profile))
     home = tmp_path / "home"
     temp = tmp_path / "temp"
     home.mkdir()

@@ -86,10 +86,11 @@ def mock_keyring() -> Iterator[bytes]:
             yield key
 
 
-def _gateway(base: Path) -> PrivacyGateway:
+def _gateway(signing_profile: Path, base: Path) -> PrivacyGateway:
     base.mkdir(parents=True, exist_ok=True)
     return PrivacyGateway(
         GatewayConfig(
+            signing_profile_dir=signing_profile,
             entities_config_path=_ENTITIES_CONFIG,
             workspace_dir=base,
         )
@@ -210,6 +211,7 @@ def _identity_mismatch() -> AbstractContextManager[Any]:
 
 @pinned_only
 def test_quarantine_swap_real_directory_pinned(
+    signing_profile: Path,
     tmp_path: Path, mock_keyring: bytes
 ) -> None:
     """Подмена quarantine перед обходом не удаляет подставленный каталог.
@@ -219,7 +221,7 @@ def test_quarantine_swap_real_directory_pinned(
     целым, а вычищается именно проверенная сущность.
     """
     base = tmp_path / "base"
-    gateway = _gateway(base)
+    gateway = _gateway(signing_profile, base)
     victim = _victim(tmp_path)
     prepared = gateway.prepare(SYNTH_TEXT)
     state: dict[str, Path] = {}
@@ -238,11 +240,12 @@ def test_quarantine_swap_real_directory_pinned(
 
 @handle_only
 def test_quarantine_swap_real_directory_handle(
+    signing_profile: Path,
     tmp_path: Path, mock_keyring: bytes
 ) -> None:
     """То же на handle-ветви: дети открываются относительно handle."""
     base = tmp_path / "base"
-    gateway = _gateway(base)
+    gateway = _gateway(signing_profile, base)
     victim = _victim(tmp_path)
     prepared = gateway.prepare(SYNTH_TEXT)
     state: dict[str, Path] = {}
@@ -266,6 +269,7 @@ def test_quarantine_swap_real_directory_handle(
 
 @pinned_only
 def test_post_rename_secret_mismatch_fails_closed(
+    signing_profile: Path,
     tmp_path: Path, mock_keyring: bytes
 ) -> None:
     """Чужой секрет после отцепления приводит к отказу без удаления.
@@ -275,7 +279,7 @@ def test_post_rename_secret_mismatch_fails_closed(
     handle — операция обязана завершиться fail closed.
     """
     base = tmp_path / "base"
-    gateway = _gateway(base)
+    gateway = _gateway(signing_profile, base)
     prepared = gateway.prepare(SYNTH_TEXT)
     workspace = _workspace_of(base)
     genuine = trust.read_owner_secret(workspace, prepared.context._handle)
@@ -298,11 +302,12 @@ def test_post_rename_secret_mismatch_fails_closed(
 
 @handle_only
 def test_post_rename_secret_mismatch_handle_branch(
+    signing_profile: Path,
     tmp_path: Path, mock_keyring: bytes
 ) -> None:
     """То же на handle-ветви: маркер перечитывается через handle."""
     base = tmp_path / "base"
-    gateway = _gateway(base)
+    gateway = _gateway(signing_profile, base)
     prepared = gateway.prepare(SYNTH_TEXT)
     workspace = _workspace_of(base)
     genuine = trust.read_owner_secret(workspace, prepared.context._handle)
@@ -328,6 +333,7 @@ def test_post_rename_secret_mismatch_handle_branch(
 
 @posix_only
 def test_pinning_unavailable_fails_closed(
+    signing_profile: Path,
     tmp_path: Path, mock_keyring: bytes, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Без закрепления удаление не выполняется вообще.
@@ -337,7 +343,7 @@ def test_pinning_unavailable_fails_closed(
     отказать и не откатиться к path-based рекурсивному удалению.
     """
     base = tmp_path / "base"
-    gateway = _gateway(base)
+    gateway = _gateway(signing_profile, base)
     prepared = gateway.prepare(SYNTH_TEXT)
     workspace = _workspace_of(base)
     monkeypatch.setattr(trust, "SUPPORTS_DIR_FD", False)
@@ -358,11 +364,12 @@ def test_pinning_unavailable_fails_closed(
 
 
 def test_valid_cleanup_removes_workspace_without_path_removal(
+    signing_profile: Path,
     tmp_path: Path, mock_keyring: bytes
 ) -> None:
     """Валидный owned workspace удаляется и без path-based обхода."""
     base = tmp_path / "base"
-    gateway = _gateway(base)
+    gateway = _gateway(signing_profile, base)
     prepared = gateway.prepare(SYNTH_TEXT)
     workspace = _workspace_of(base)
     (workspace / "nested" / "deep").mkdir(parents=True)
@@ -379,11 +386,12 @@ def test_valid_cleanup_removes_workspace_without_path_removal(
 
 
 def test_valid_cleanup_survives_unavailable_keystore(
+    signing_profile: Path,
     tmp_path: Path, mock_keyring: bytes
 ) -> None:
     """Недоступный keystore не мешает освобождению ресурсов."""
     base = tmp_path / "base"
-    gateway = _gateway(base)
+    gateway = _gateway(signing_profile, base)
     prepared = gateway.prepare(SYNTH_TEXT)
     workspace = _workspace_of(base)
 
@@ -398,11 +406,12 @@ def test_valid_cleanup_survives_unavailable_keystore(
 
 
 def test_repeated_discard_is_idempotent(
+    signing_profile: Path,
     tmp_path: Path, mock_keyring: bytes
 ) -> None:
     """Повторный ``discard`` на удалённом каталоге не поднимает ошибку."""
     base = tmp_path / "base"
-    gateway = _gateway(base)
+    gateway = _gateway(signing_profile, base)
     prepared = gateway.prepare(SYNTH_TEXT)
 
     gateway.discard(prepared.context)
@@ -417,11 +426,12 @@ def test_repeated_discard_is_idempotent(
 
 
 def test_identity_mismatch_fails_closed(
+    signing_profile: Path,
     tmp_path: Path, mock_keyring: bytes
 ) -> None:
     """Расхождение идентичности на границе не удаляет ничего."""
     base = tmp_path / "base"
-    gateway = _gateway(base)
+    gateway = _gateway(signing_profile, base)
     victim = _victim(tmp_path)
     prepared = gateway.prepare(SYNTH_TEXT)
     workspace = _workspace_of(base)
@@ -437,11 +447,12 @@ def test_identity_mismatch_fails_closed(
 
 
 def test_missing_marker_fails_closed(
+    signing_profile: Path,
     tmp_path: Path, mock_keyring: bytes
 ) -> None:
     """Отсутствующий маркер владения запрещает удаление."""
     base = tmp_path / "base"
-    gateway = _gateway(base)
+    gateway = _gateway(signing_profile, base)
     prepared = gateway.prepare(SYNTH_TEXT)
     workspace = _workspace_of(base)
     (workspace / trust.OWNER_MARKER_NAME).unlink()
@@ -455,11 +466,12 @@ def test_missing_marker_fails_closed(
 
 
 def test_foreign_marker_secret_fails_closed(
+    signing_profile: Path,
     tmp_path: Path, mock_keyring: bytes
 ) -> None:
     """Маркер с тем же handle, но чужим секретом, удаления не даёт."""
     base = tmp_path / "base"
-    gateway = _gateway(base)
+    gateway = _gateway(signing_profile, base)
     prepared = gateway.prepare(SYNTH_TEXT)
     workspace = _workspace_of(base)
     marker = workspace / trust.OWNER_MARKER_NAME
@@ -478,11 +490,12 @@ def test_foreign_marker_secret_fails_closed(
 
 
 def test_detach_failure_fails_closed(
+    signing_profile: Path,
     tmp_path: Path, mock_keyring: bytes
 ) -> None:
     """Отказ отцепления не приводит к удалению по имени."""
     base = tmp_path / "base"
-    gateway = _gateway(base)
+    gateway = _gateway(signing_profile, base)
     prepared = gateway.prepare(SYNTH_TEXT)
     workspace = _workspace_of(base)
 
@@ -498,11 +511,12 @@ def test_detach_failure_fails_closed(
 
 
 def test_boundary_failure_message_leaks_nothing(
+    signing_profile: Path,
     tmp_path: Path, mock_keyring: bytes
 ) -> None:
     """Отказ на границе удаления не раскрывает пути, секреты и значения."""
     base = tmp_path / "base"
-    gateway = _gateway(base)
+    gateway = _gateway(signing_profile, base)
     prepared = gateway.prepare(SYNTH_TEXT)
     workspace = _workspace_of(base)
     secret = trust.read_owner_secret(workspace, prepared.context._handle)

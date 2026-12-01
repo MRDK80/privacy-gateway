@@ -81,3 +81,36 @@ def sandbox(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setattr(socket, "socket", _no_network)
     monkeypatch.chdir(Path(__file__).resolve().parents[1])
     return temp
+
+
+class _SigningTestBackend:
+    def __init__(self) -> None:
+        self.values: dict[tuple[str, str], str] = {}
+
+    def get_password(self, service: str, username: str) -> str | None:
+        return self.values.get((service, username))
+
+    def set_password(self, service: str, username: str, password: str) -> None:
+        self.values[service, username] = password
+
+    def delete_password(self, service: str, username: str) -> None:
+        del self.values[service, username]
+
+
+def make_signing_profile(path: Path) -> Path:
+    """Initialize an explicit profile while the test signing backend is installed."""
+    from privacy_gateway.signing_keys import SigningKeys
+
+    path.mkdir(mode=0o700, exist_ok=True)
+    keys = SigningKeys(path)
+    keys.activate(keys.stage_rotation())
+    return path
+
+
+@pytest.fixture()
+def signing_profile(
+    tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
+) -> Path:
+    backend = _SigningTestBackend()
+    monkeypatch.setattr("privacy_gateway.signing_keys._get_backend", lambda: backend)
+    return make_signing_profile(tmp_path_factory.mktemp("signing-profile"))

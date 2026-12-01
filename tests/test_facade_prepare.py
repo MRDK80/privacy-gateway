@@ -47,8 +47,11 @@ def mock_keyring(fernet_key: bytes) -> Iterator[bytes]:
         yield fernet_key
 
 
-def _gateway(workspace: Path | None = None, **kwargs: object) -> PrivacyGateway:
+def _gateway(
+    signing_profile: Path, workspace: Path | None = None, **kwargs: object
+) -> PrivacyGateway:
     config = GatewayConfig(
+        signing_profile_dir=signing_profile,
         entities_config_path=_ENTITIES_CONFIG,
         workspace_dir=workspace,
         **kwargs,  # type: ignore[arg-type]
@@ -61,9 +64,13 @@ def _gateway(workspace: Path | None = None, **kwargs: object) -> PrivacyGateway:
 # --------------------------------------------------------------------------
 
 
-def test_prepare_protects_values(tmp_path: Path, mock_keyring: bytes) -> None:
+def test_prepare_protects_values(
+    signing_profile: Path, tmp_path: Path, mock_keyring: bytes
+) -> None:
     """Защищённый текст не содержит исходных значений."""
-    prepared = _gateway(tmp_path).prepare(SYNTH_TEXT, correlation_id="corr-1")
+    prepared = _gateway(signing_profile, tmp_path).prepare(
+        SYNTH_TEXT, correlation_id="corr-1"
+    )
 
     assert SYNTH_EMAIL not in prepared.text
     assert SYNTH_IP not in prepared.text
@@ -72,27 +79,32 @@ def test_prepare_protects_values(tmp_path: Path, mock_keyring: bytes) -> None:
 
 
 def test_prepare_handles_multiple_values(
+    signing_profile: Path,
     tmp_path: Path, mock_keyring: bytes
 ) -> None:
     """Несколько защищаемых значений обрабатываются за один вызов."""
-    prepared = _gateway(tmp_path).prepare(SYNTH_MULTI)
+    prepared = _gateway(signing_profile, tmp_path).prepare(SYNTH_MULTI)
 
     assert SYNTH_EMAIL not in prepared.text
     assert SYNTH_IP not in prepared.text
     assert prepared.token_count >= 2
 
 
-def test_prepare_preserves_unicode(tmp_path: Path, mock_keyring: bytes) -> None:
+def test_prepare_preserves_unicode(
+    signing_profile: Path, tmp_path: Path, mock_keyring: bytes
+) -> None:
     """Кириллица вне защищаемых значений сохраняется без изменений."""
-    prepared = _gateway(tmp_path).prepare(SYNTH_UNICODE)
+    prepared = _gateway(signing_profile, tmp_path).prepare(SYNTH_UNICODE)
 
     assert "Отчёт готов." in prepared.text
     assert SYNTH_EMAIL not in prepared.text
 
 
-def test_prepare_isolates_operations(tmp_path: Path, mock_keyring: bytes) -> None:
+def test_prepare_isolates_operations(
+    signing_profile: Path, tmp_path: Path, mock_keyring: bytes
+) -> None:
     """Каждая подготовка получает собственный рабочий подкаталог."""
-    gateway = _gateway(tmp_path)
+    gateway = _gateway(signing_profile, tmp_path)
     first = gateway.prepare(SYNTH_TEXT)
     second = gateway.prepare(SYNTH_TEXT)
 
@@ -101,10 +113,11 @@ def test_prepare_isolates_operations(tmp_path: Path, mock_keyring: bytes) -> Non
 
 
 def test_prepare_uses_temporary_workspace_by_default(
+    signing_profile: Path,
     mock_keyring: bytes,
 ) -> None:
     """Без явного каталога артефакты размещаются во временном каталоге."""
-    gateway = _gateway()
+    gateway = _gateway(signing_profile)
     prepared = gateway.prepare(SYNTH_TEXT)
     try:
         assert SYNTH_EMAIL not in prepared.text
@@ -113,10 +126,11 @@ def test_prepare_uses_temporary_workspace_by_default(
 
 
 def test_prepare_does_not_expose_manifest(
+    signing_profile: Path,
     tmp_path: Path, mock_keyring: bytes
 ) -> None:
     """Публичный результат не раскрывает содержимое защищённых артефактов."""
-    prepared = _gateway(tmp_path).prepare(SYNTH_TEXT)
+    prepared = _gateway(signing_profile, tmp_path).prepare(SYNTH_TEXT)
     rendered = repr(prepared) + repr(prepared.context)
 
     assert SYNTH_EMAIL not in rendered
@@ -129,44 +143,50 @@ def test_prepare_does_not_expose_manifest(
 # --------------------------------------------------------------------------
 
 
-def test_prepare_blocks_secret(tmp_path: Path, mock_keyring: bytes) -> None:
+def test_prepare_blocks_secret(
+    signing_profile: Path, tmp_path: Path, mock_keyring: bytes
+) -> None:
     """Обнаруженный секрет останавливает подготовку по правилу fail-closed."""
     with pytest.raises(DetectionError) as exc_info:
-        _gateway(tmp_path).prepare(SYNTH_SECRET)
+        _gateway(signing_profile, tmp_path).prepare(SYNTH_SECRET)
 
     assert exc_info.value.status == "BLOCKED"
 
 
 def test_prepare_removes_artifacts_on_failure(
+    signing_profile: Path,
     tmp_path: Path, mock_keyring: bytes
 ) -> None:
     """При отказе рабочий подкаталог не остаётся на диске."""
     with pytest.raises(DetectionError):
-        _gateway(tmp_path).prepare(SYNTH_SECRET)
+        _gateway(signing_profile, tmp_path).prepare(SYNTH_SECRET)
 
     assert list(tmp_path.iterdir()) == []
 
 
 def test_prepare_error_does_not_leak_values(
+    signing_profile: Path,
     tmp_path: Path, mock_keyring: bytes
 ) -> None:
     """Сообщение об отказе не содержит значений исходного текста."""
     with pytest.raises(DetectionError) as exc_info:
-        _gateway(tmp_path).prepare(SYNTH_SECRET)
+        _gateway(signing_profile, tmp_path).prepare(SYNTH_SECRET)
 
     message = str(exc_info.value)
     assert "hunter2" not in message  # pragma: allowlist secret
     assert SYNTH_EMAIL not in message
 
 
-def test_prepare_without_key_raises_public_error(tmp_path: Path) -> None:
+def test_prepare_without_key_raises_public_error(
+    signing_profile: Path, tmp_path: Path
+) -> None:
     """Отсутствие ключа транслируется в публичную ошибку хранилища ключей."""
     with patch(
         "privacy_gateway.keystore.get_key",
         side_effect=KeyNotFoundError("no key"),
     ):
         with pytest.raises(KeyStoreError) as exc_info:
-            _gateway(tmp_path).prepare(SYNTH_TEXT)
+            _gateway(signing_profile, tmp_path).prepare(SYNTH_TEXT)
 
     assert isinstance(exc_info.value.__cause__, KeyNotFoundError)
 
@@ -179,13 +199,14 @@ def test_prepare_without_key_raises_public_error(tmp_path: Path) -> None:
     ],
 )
 def test_prepare_rejected_backend_raises_public_error(
+    signing_profile: Path,
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, module: str, name: str,
 ) -> None:
     backend = type(name, (), {"__module__": module})()
     monkeypatch.setattr("keyring.get_keyring", lambda: backend)
 
     with pytest.raises(KeyStoreError) as exc_info:
-        _gateway(tmp_path).prepare(SYNTH_TEXT)
+        _gateway(signing_profile, tmp_path).prepare(SYNTH_TEXT)
 
     assert type(exc_info.value) is KeyStoreError
     assert type(exc_info.value.__cause__) is KeystoreError
@@ -196,6 +217,7 @@ def test_prepare_rejected_backend_raises_public_error(
 
 
 def test_prepare_rejects_invalid_routing_config(
+    signing_profile: Path,
     tmp_path: Path, mock_keyring: bytes
 ) -> None:
     """Некорректный конфиг маршрутизации даёт публичную ошибку конфигурации."""
@@ -203,6 +225,7 @@ def test_prepare_rejects_invalid_routing_config(
     routing_path.write_text("unknown_key: value\n", encoding="utf-8")
     config = GatewayConfig(
         routing_config_path=routing_path,
+        signing_profile_dir=signing_profile,
         entities_config_path=_ENTITIES_CONFIG,
         workspace_dir=tmp_path / "work",
     )
@@ -211,10 +234,12 @@ def test_prepare_rejects_invalid_routing_config(
         PrivacyGateway(config).prepare(SYNTH_TEXT)
 
 
-def test_prepare_rejects_empty_text(tmp_path: Path, mock_keyring: bytes) -> None:
+def test_prepare_rejects_empty_text(
+    signing_profile: Path, tmp_path: Path, mock_keyring: bytes
+) -> None:
     """Пустой ввод не даёт защищённого текста."""
     with pytest.raises(DetectionError):
-        _gateway(tmp_path).prepare("   \n")
+        _gateway(signing_profile, tmp_path).prepare("   \n")
 
 
 # --------------------------------------------------------------------------
@@ -222,9 +247,11 @@ def test_prepare_rejects_empty_text(tmp_path: Path, mock_keyring: bytes) -> None
 # --------------------------------------------------------------------------
 
 
-def test_discard_removes_workspace(tmp_path: Path, mock_keyring: bytes) -> None:
+def test_discard_removes_workspace(
+    signing_profile: Path, tmp_path: Path, mock_keyring: bytes
+) -> None:
     """Явное освобождение удаляет защищённые артефакты."""
-    gateway = _gateway(tmp_path)
+    gateway = _gateway(signing_profile, tmp_path)
     prepared = gateway.prepare(SYNTH_TEXT)
 
     gateway.discard(prepared.context)
@@ -232,9 +259,11 @@ def test_discard_removes_workspace(tmp_path: Path, mock_keyring: bytes) -> None:
     assert list(tmp_path.iterdir()) == []
 
 
-def test_discard_is_idempotent(tmp_path: Path, mock_keyring: bytes) -> None:
+def test_discard_is_idempotent(
+    signing_profile: Path, tmp_path: Path, mock_keyring: bytes
+) -> None:
     """Повторное освобождение не приводит к ошибке."""
-    gateway = _gateway(tmp_path)
+    gateway = _gateway(signing_profile, tmp_path)
     prepared = gateway.prepare(SYNTH_TEXT)
 
     gateway.discard(prepared.context)
@@ -244,10 +273,11 @@ def test_discard_is_idempotent(tmp_path: Path, mock_keyring: bytes) -> None:
 
 
 def test_keep_artifacts_preserves_workspace(
+    signing_profile: Path,
     tmp_path: Path, mock_keyring: bytes
 ) -> None:
     """При keep_artifacts артефакты остаются под управлением потребителя."""
-    gateway = _gateway(tmp_path, keep_artifacts=True)
+    gateway = _gateway(signing_profile, tmp_path, keep_artifacts=True)
     prepared = gateway.prepare(SYNTH_TEXT)
 
     gateway.discard(prepared.context)
@@ -256,9 +286,10 @@ def test_keep_artifacts_preserves_workspace(
 
 
 def test_prepare_accepts_tokens_joined_by_punctuation(
+    signing_profile: Path,
     tmp_path: Path, mock_keyring: bytes,
 ) -> None:
-    prepared = _gateway(tmp_path).prepare(
+    prepared = _gateway(signing_profile, tmp_path).prepare(
         "(user@example.com)/(other@example.org)"
     )
 
@@ -266,3 +297,17 @@ def test_prepare_accepts_tokens_joined_by_punctuation(
         "([EMAIL_1])/([EMAIL_2])", "([EMAIL_2])/([EMAIL_1])",
     }
     assert prepared.token_count == 2
+
+
+def test_native_keyring_error_has_safe_category(
+    signing_profile: Path, tmp_path: Path
+) -> None:
+    with patch(
+        "privacy_gateway.keystore.get_key", side_effect=OSError(SYNTH_EMAIL)
+    ):
+        with pytest.raises(KeyStoreError) as error:
+            _gateway(signing_profile, tmp_path).prepare(SYNTH_TEXT)
+    assert SYNTH_EMAIL not in str(error.value)
+    assert isinstance(error.value.__cause__, KeystoreError)
+    assert error.value.__cause__.__suppress_context__
+    assert list(tmp_path.iterdir()) == []

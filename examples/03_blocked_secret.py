@@ -28,10 +28,13 @@ python examples/03_blocked_secret.py
 Требуется активный ключ в системном keyring: ``pgw key create``. Ключ
 читается до детекции, поэтому без него пример завершится ``KeyStoreError``:
 это тоже ожидаемое fail-closed поведение.
+Путь к подготовленному профилю подписи задаёт PGW_EXAMPLE_SIGNING_PROFILE.
+Пример по умолчанию использует ./signing-profile.
 """
 
 from __future__ import annotations
 
+import os
 import tempfile
 from pathlib import Path
 
@@ -97,6 +100,9 @@ def run_blocked_secret_demo(provider: SpyProvider) -> int:
     base_dir = Path(tempfile.mkdtemp(prefix="pgw-blocked-"))
     gateway = PrivacyGateway(
         GatewayConfig(
+            signing_profile_dir=Path(
+                os.environ.get("PGW_EXAMPLE_SIGNING_PROFILE", "signing-profile")
+            ),
             entities_config_path=ENTITIES_CONFIG,
             workspace_dir=base_dir,
             strict=True,

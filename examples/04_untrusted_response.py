@@ -41,10 +41,13 @@ manifest, route и пути не печатаются.
     python examples/04_untrusted_response.py
 
 Требуется активный ключ в системном keyring: ``pgw key create``.
+Путь к подготовленному профилю подписи задаёт PGW_EXAMPLE_SIGNING_PROFILE.
+Пример по умолчанию использует ./signing-profile.
 """
 
 from __future__ import annotations
 
+import os
 import re
 import tempfile
 from collections.abc import Callable
@@ -195,6 +198,9 @@ def run_variant(
     """
     gateway = PrivacyGateway(
         GatewayConfig(
+            signing_profile_dir=Path(
+                os.environ.get("PGW_EXAMPLE_SIGNING_PROFILE", "signing-profile")
+            ),
             entities_config_path=ENTITIES_CONFIG,
             workspace_dir=base_dir,
             strict=mode == "strict",

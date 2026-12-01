@@ -22,12 +22,8 @@
     Используется запись во временный файл с последующим rename
     для обеспечения атомарности в пределах одной файловой системы.
 
-Отклонение от хендовера (pipeline.py вместо routing.py):
-    ROUTE_FORMAT_VERSION и формирование route.json фактически
-    находятся здесь, а не в routing.py. Поэтому изменение версии и
-    порядок записи manifest_sha256 требуют правки здесь.
-    Изменения минимальны: только версия, порядок записи артефактов
-    и добавление поля manifest_sha256 в route_data.
+Подписанный формат — ADR-434: подпись связывает точные байты route.json
+с SHA-256 снимка манифеста. Завершающий маркер набора — route.json.
 """
 
 from __future__ import annotations
@@ -35,13 +31,18 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-import stat
 import tempfile
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from privacy_gateway.artifact_signing import (
+    SIGNED_ROUTE_VERSION,
+    sign_route,
+    signature_path,
+    signing_profile,
+)
 from privacy_gateway.detector import (
     DetectorConfig,
     detect_entities,
@@ -51,7 +52,7 @@ from privacy_gateway.detector import (
 from privacy_gateway.keystore import (
     get_key as get_key,  # noqa: F401 — top-level import required for patch()
 )
-from privacy_gateway.manifest import build_manifest, save_manifest
+from privacy_gateway.manifest import build_manifest, serialize_manifest
 from privacy_gateway.models import (
     ConfigurationError,
     DetectedEntity,
@@ -61,16 +62,9 @@ from privacy_gateway.models import (
     _safe_fingerprint,
 )
 from privacy_gateway.publish import publish_temp
-from privacy_gateway.routing import LOC_ROUTE_FORMAT_VERSION, RoutingConfig
+from privacy_gateway.routing import RoutingConfig
 from privacy_gateway.tokenizer import PerDocumentStrategy, tokenize
 from privacy_gateway.validator import validate
-
-# Версия формата route.json — Э7 читает этот файл, версия обязательна
-# Поднята до 1.1: добавлено поле manifest_sha256 (связывание route.json и manifest.json)
-ROUTE_FORMAT_VERSION = "1.1"
-
-# Права доступа к манифесту: только владелец (rw-------)
-_MANIFEST_MODE = stat.S_IRUSR | stat.S_IWUSR
 
 
 @dataclass
@@ -132,9 +126,9 @@ def _write_atomic(
             content_bytes = content.encode("utf-8")
         else:
             content_bytes = content
-        os.write(fd, content_bytes)
-        os.close(fd)
-        fd = -1
+        with os.fdopen(fd, "wb") as stream:
+            fd = -1
+            stream.write(content_bytes)
         if mode is not None:
             os.chmod(tmp_path, mode)
         publish_temp(tmp_path, path, overwrite=overwrite)
@@ -211,6 +205,8 @@ def prepare_pipeline(
     out_dir: Path,
     overwrite: bool = False,
     entities_config_path: Path | None = None,
+    *,
+    signing_profile_dir: Path | None = None,
 ) -> PipelineResult:
     """Выполнить полный конвейер подготовки текста.
 
@@ -218,10 +214,9 @@ def prepare_pipeline(
     → токенизатор → манифест → валидатор → запись артефактов.
 
     Запись артефактов при OK (в порядке):
-    1. manifest.json — атомарно через save_manifest + chmod
-    2. SHA-256 читается из финального пути manifest_path
-    3. prompt.txt — атомарно
-    4. route.json с manifest_sha256 — атомарно
+    1. Сформировать снимки манифеста, маршрута и подписи в памяти.
+    2. Опубликовать manifest.json, prompt.txt, route.json.sig и route.json
+       по одному, атомарно и с учётом overwrite.
 
     Args:
         text:                 Входной текст.
@@ -239,6 +234,8 @@ def prepare_pipeline(
         ConfigurationError: Ошибка конфигурации.
         OSError:            Ошибка записи.
     """
+    keys = signing_profile(signing_profile_dir, out_dir)
+
     # --- Пустой ввод ---
     if not text.strip():
         return PipelineResult(
@@ -254,7 +251,12 @@ def prepare_pipeline(
     if not overwrite:
         existing = [
             p
-            for p in (prompt_path, route_path, manifest_path)
+            for p in (
+                prompt_path,
+                route_path,
+                manifest_path,
+                signature_path(route_path),
+            )
             if os.path.lexists(p)
         ]
 
@@ -420,52 +422,34 @@ def prepare_pipeline(
 
     timestamp = datetime.now(tz=UTC).isoformat()
 
-    # Шаг 1: атомарная запись manifest.json (через save_manifest, ADR-12)
-    try:
-        save_manifest(
-            manifest_entries, manifest_path, overwrite=overwrite
-        )
-    except FileExistsError:
-        return _collision_result(manifest_path)
-    try:
-        os.chmod(manifest_path, _MANIFEST_MODE)
-    except OSError:
-        pass  # Windows не поддерживает chmod
-
-    # Шаг 2: читаем SHA-256 из финального файла (после rename)
-    manifest_sha256 = hashlib.sha256(manifest_path.read_bytes()).hexdigest()
-
-    # Шаг 3: prompt.txt
-    try:
-        _write_atomic(
-            prompt_path, tokenized_text, overwrite=overwrite
-        )
-    except FileExistsError:
-        return _collision_result(prompt_path)
-
-    # Шаг 4: route.json с manifest_sha256 (атомарно)
+    manifest = serialize_manifest(manifest_entries).encode("utf-8")
+    manifest_sha256 = hashlib.sha256(manifest).hexdigest()
     token_count = len(token_records)
     route_data: dict[str, Any] = {
-        "format_version": (
-            LOC_ROUTE_FORMAT_VERSION
-            if EntityType.LOC in token_counts
-            else ROUTE_FORMAT_VERSION
-        ),
+        "format_version": SIGNED_ROUTE_VERSION,
         "status": ProcessingStatus.OK.value,
         "timestamp": timestamp,
         "source_ref": source_ref,
-        "manifest_path": str(manifest_path),
+        "manifest_path": manifest_path.name,
         "manifest_sha256": manifest_sha256,
         "token_count": token_count,
         "token_counts_by_type": token_counts,
         "entity_count_detected": len(entities),
         "entity_count_tokenized": len(token_records),
     }
-    route_json = json.dumps(route_data, ensure_ascii=False, indent=2)
-    try:
-        _write_atomic(route_path, route_json, overwrite=overwrite)
-    except FileExistsError:
-        return _collision_result(route_path)
+    route = json.dumps(route_data, ensure_ascii=False, indent=2).encode("utf-8")
+    sidecar = sign_route(keys, route)
+    # The route remains the completion marker. Publish only the owned snapshots.
+    for path, content in (
+        (manifest_path, manifest),
+        (prompt_path, tokenized_text.encode("utf-8")),
+        (signature_path(route_path), sidecar),
+        (route_path, route),
+    ):
+        try:
+            _write_atomic(path, content, overwrite=overwrite)
+        except FileExistsError:
+            return _collision_result(path)
 
     return PipelineResult(
         status=ProcessingStatus.OK,

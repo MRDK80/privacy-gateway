@@ -26,7 +26,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import (
 )
 from keyring.errors import PasswordDeleteError
 
-from privacy_gateway.keystore import KeystoreError, _get_backend
+from privacy_gateway.keystore import KeyNotFoundError, KeystoreError, _get_backend
 from privacy_gateway.publish import publish_temp
 
 if sys.platform == "win32":
@@ -267,6 +267,10 @@ class SigningKeys:
         except Exception:
             raise KeystoreError("Retired signing key could not be removed.") from None
 
+    def validate_registry(self) -> None:
+        """Check that the configured trusted registry exists and is well formed."""
+        self._read()
+
     def stage_rotation(self) -> bytes:
         """Stage a new key or recover the already stored pending key.
 
@@ -364,10 +368,10 @@ class SigningKeys:
         with self._locked():
             kid = self._read().active()
             if kid is None:
-                raise KeystoreError("Active signing key is missing.")
+                raise KeyNotFoundError("Active signing key is missing.")
             key = self._load_seed(kid)
             if key is None:
-                raise KeystoreError("Active signing key is missing.")
+                raise KeyNotFoundError("Active signing key is missing.")
             return kid, key.sign(build_message(kid))
 
     def verify(self, kid: bytes, message: bytes, signature: bytes) -> None:

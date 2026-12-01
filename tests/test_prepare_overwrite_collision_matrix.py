@@ -23,6 +23,7 @@ prepare при ``overwrite=False`` до первой операции запис
 from __future__ import annotations
 
 import hashlib
+import itertools
 import json
 import os
 import subprocess
@@ -33,8 +34,7 @@ import pytest
 
 from privacy_gateway import pipeline as pipeline_mod
 from privacy_gateway.crypto import generate_key
-from privacy_gateway.manifest import save_manifest as real_save_manifest
-from privacy_gateway.models import ManifestEntry, ProcessingStatus
+from privacy_gateway.models import ProcessingStatus
 from privacy_gateway.pipeline import PipelineResult, prepare_pipeline
 from privacy_gateway.routing import load_routing_config
 
@@ -42,37 +42,25 @@ SYNTH_EMAIL = "user@example.com"  # pragma: allowlist secret
 SYNTH_IP = "192.0.2.10"  # pragma: allowlist secret
 SYNTH_TEXT = f"Письмо на {SYNTH_EMAIL} с сервера {SYNTH_IP}\n"
 
-TARGET_NAMES = ("prompt.txt", "route.json", "manifest.json")
+TARGET_NAMES = ("prompt.txt", "route.json", "manifest.json", "route.json.sig")
 
 SENTINELS: dict[str, bytes] = {
+    "route.json.sig": b"SENTINEL-SIGNATURE",
     "prompt.txt": b"SENTINEL-PROMPT-48\n",
     "route.json": b'{"sentinel": "route-48"}',
     "manifest.json": b"[]",
 }
 
 # Все непустые комбинации (prompt, route, manifest).
-COMBINATIONS = [
-    (True, False, False),
-    (False, True, False),
-    (False, False, True),
-    (True, True, False),
-    (True, False, True),
-    (False, True, True),
-    (True, True, True),
-]
+COMBINATIONS = [c for c in itertools.product((False, True), repeat=4) if any(c)]
 COMBINATION_IDS = [
-    "prompt",
-    "route",
-    "manifest",
-    "prompt+route",
-    "prompt+manifest",
-    "route+manifest",
-    "prompt+route+manifest",
+    "+".join(name for name, present in zip(TARGET_NAMES, combo, strict=True) if present)
+    for combo in COMBINATIONS
 ]
 
 
 def _run(
-    out_dir: Path, key: bytes, overwrite: bool = False
+    signing_profile: Path, out_dir: Path, key: bytes, overwrite: bool = False
 ) -> PipelineResult:
     return prepare_pipeline(
         text=SYNTH_TEXT,
@@ -80,11 +68,11 @@ def _run(
         routing_cfg=load_routing_config(None),
         key=key,
         out_dir=out_dir,
-        overwrite=overwrite,
+        overwrite=overwrite, signing_profile_dir=signing_profile,
     )
 
 
-def _seed(out_dir: Path, combo: tuple[bool, bool, bool]) -> list[str]:
+def _seed(out_dir: Path, combo: tuple[bool, ...]) -> list[str]:
     """Создать существующие артефакты по комбинации *combo*."""
     out_dir.mkdir(parents=True, exist_ok=True)
     seeded: list[str] = []
@@ -98,15 +86,11 @@ def _seed(out_dir: Path, combo: tuple[bool, bool, bool]) -> list[str]:
 def _forbid_writes(monkeypatch: pytest.MonkeyPatch) -> None:
     """Любой вызов writer в этом тесте — ошибка контракта preflight."""
 
-    def forbidden_save(entries: list[ManifestEntry], path: Path) -> None:
-        raise AssertionError(f"save_manifest вызван для {path.name}")
-
     def forbidden_write(
         path: Path, content: str | bytes, mode: int | None = None
     ) -> None:
         raise AssertionError(f"_write_atomic вызван для {path.name}")
 
-    monkeypatch.setattr(pipeline_mod, "save_manifest", forbidden_save)
     monkeypatch.setattr(pipeline_mod, "_write_atomic", forbidden_write)
 
 
@@ -122,16 +106,16 @@ def _unexpected(out_dir: Path, expected: list[str]) -> list[str]:
 
 @pytest.mark.parametrize("combo", COMBINATIONS, ids=COMBINATION_IDS)
 def test_any_existing_target_blocks_prepare(
-    tmp_path: Path,
+    signing_profile: Path, tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    combo: tuple[bool, bool, bool],
+    combo: tuple[bool, ...],
 ) -> None:
     """Любая непустая комбинация артефактов блокирует overwrite=False."""
     out_dir = tmp_path / "out"
     seeded = _seed(out_dir, combo)
     _forbid_writes(monkeypatch)
 
-    result = _run(out_dir, generate_key())
+    result = _run(signing_profile, out_dir, generate_key())
 
     assert result.status == ProcessingStatus.BLOCKED, result.message
     assert result.prompt_path is None
@@ -143,16 +127,16 @@ def test_any_existing_target_blocks_prepare(
 
 @pytest.mark.parametrize("combo", COMBINATIONS, ids=COMBINATION_IDS)
 def test_preflight_failure_touches_no_file(
-    tmp_path: Path,
+    signing_profile: Path, tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    combo: tuple[bool, bool, bool],
+    combo: tuple[bool, ...],
 ) -> None:
     """Отказ preflight не меняет и не создаёт ни одного файла."""
     out_dir = tmp_path / "out"
     seeded = _seed(out_dir, combo)
     _forbid_writes(monkeypatch)
 
-    _run(out_dir, generate_key())
+    _run(signing_profile, out_dir, generate_key())
 
     for name in seeded:
         assert (out_dir / name).read_bytes() == SENTINELS[name]
@@ -164,16 +148,16 @@ def test_preflight_failure_touches_no_file(
 
 @pytest.mark.parametrize("combo", COMBINATIONS, ids=COMBINATION_IDS)
 def test_collision_message_leaks_nothing(
-    tmp_path: Path,
+    signing_profile: Path, tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    combo: tuple[bool, bool, bool],
+    combo: tuple[bool, ...],
 ) -> None:
     """Сообщение отказа не раскрывает plaintext и содержимое файлов."""
     out_dir = tmp_path / "out"
     _seed(out_dir, combo)
     _forbid_writes(monkeypatch)
 
-    result = _run(out_dir, generate_key())
+    result = _run(signing_profile, out_dir, generate_key())
 
     assert SYNTH_EMAIL not in result.message
     assert SYNTH_IP not in result.message
@@ -181,7 +165,7 @@ def test_collision_message_leaks_nothing(
 
 
 def test_manifest_only_collision_blocks_before_save_manifest(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    signing_profile: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Исходный дефект #48: одиночный manifest.json обязан блокировать."""
     out_dir = tmp_path / "out"
@@ -190,11 +174,11 @@ def test_manifest_only_collision_blocks_before_save_manifest(
     manifest_path.write_bytes(SENTINELS["manifest.json"])
     calls: list[str] = []
 
-    def spy_save(entries: list[ManifestEntry], path: Path) -> None:
+    def spy_write(path: Path, content: str | bytes, *, overwrite: bool) -> None:
         calls.append(path.name)
 
-    monkeypatch.setattr(pipeline_mod, "save_manifest", spy_save)
-    result = _run(out_dir, generate_key())
+    monkeypatch.setattr(pipeline_mod, "_write_atomic", spy_write)
+    result = _run(signing_profile, out_dir, generate_key())
 
     assert result.status == ProcessingStatus.BLOCKED, result.message
     assert calls == []
@@ -204,7 +188,7 @@ def test_manifest_only_collision_blocks_before_save_manifest(
 
 
 def test_directory_on_target_name_blocks(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    signing_profile: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Каталог по целевому имени — занятый path entry, prepare не начат."""
     out_dir = tmp_path / "out"
@@ -212,7 +196,7 @@ def test_directory_on_target_name_blocks(
     (out_dir / "manifest.json").mkdir()
     _forbid_writes(monkeypatch)
 
-    result = _run(out_dir, generate_key())
+    result = _run(signing_profile, out_dir, generate_key())
 
     assert result.status == ProcessingStatus.BLOCKED, result.message
     assert (out_dir / "manifest.json").is_dir()
@@ -242,7 +226,7 @@ ENTRY_KINDS = ("file", "dir", "live_symlink", "broken_symlink")
 @pytest.mark.parametrize("name", TARGET_NAMES)
 @pytest.mark.parametrize("kind", ENTRY_KINDS)
 def test_occupied_path_entry_blocks_prepare(
-    tmp_path: Path,
+    signing_profile: Path, tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     name: str,
     kind: str,
@@ -264,7 +248,7 @@ def test_occupied_path_entry_blocks_prepare(
     expected = sorted(p.name for p in out_dir.iterdir())
     _forbid_writes(monkeypatch)
 
-    result = _run(out_dir, generate_key())
+    result = _run(signing_profile, out_dir, generate_key())
 
     assert result.status == ProcessingStatus.BLOCKED, (
         f"target={name} kind={kind}: {result.message}"
@@ -289,7 +273,7 @@ def test_occupied_path_entry_blocks_prepare(
 @pytest.mark.skipif(sys.platform != "win32", reason="junction только Windows")
 @pytest.mark.parametrize("name", TARGET_NAMES)
 def test_live_junction_on_target_name_blocks(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str
+    signing_profile: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str
 ) -> None:
     """#63: Windows junction по целевому имени — занятый path entry."""
     out_dir = tmp_path / "out"
@@ -309,7 +293,7 @@ def test_live_junction_on_target_name_blocks(
         )
     _forbid_writes(monkeypatch)
 
-    result = _run(out_dir, generate_key())
+    result = _run(signing_profile, out_dir, generate_key())
 
     assert result.status == ProcessingStatus.BLOCKED, result.message
     assert os.path.lexists(link)
@@ -322,13 +306,13 @@ def test_live_junction_on_target_name_blocks(
 
 @pytest.mark.parametrize("combo", COMBINATIONS, ids=COMBINATION_IDS)
 def test_overwrite_true_publishes_consistent_set(
-    tmp_path: Path, combo: tuple[bool, bool, bool]
+    signing_profile: Path, tmp_path: Path, combo: tuple[bool, ...]
 ) -> None:
     """overwrite=True публикует новый согласованный набор артефактов."""
     out_dir = tmp_path / "out"
     seeded = _seed(out_dir, combo)
 
-    result = _run(out_dir, generate_key(), overwrite=True)
+    result = _run(signing_profile, out_dir, generate_key(), overwrite=True)
 
     assert result.status == ProcessingStatus.OK, result.message
     assert result.manifest_path is not None
@@ -343,22 +327,13 @@ def test_overwrite_true_publishes_consistent_set(
 
 
 def test_overwrite_true_keeps_publication_order(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    signing_profile: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Порядок #45 не изменён единым preflight: manifest → prompt → route."""
     out_dir = tmp_path / "out"
-    _seed(out_dir, (True, True, True))
+    _seed(out_dir, (True, True, True, True))
     calls: list[str] = []
     real_write = pipeline_mod._write_atomic
-
-    def spy_save(
-        entries: list[ManifestEntry],
-        path: Path,
-        *,
-        overwrite: bool = True,
-    ) -> None:
-        calls.append(path.name)
-        real_save_manifest(entries, path, overwrite=overwrite)
 
     def spy_write(
         path: Path,
@@ -370,9 +345,8 @@ def test_overwrite_true_keeps_publication_order(
         calls.append(path.name)
         real_write(path, content, mode, overwrite=overwrite)
 
-    monkeypatch.setattr(pipeline_mod, "save_manifest", spy_save)
     monkeypatch.setattr(pipeline_mod, "_write_atomic", spy_write)
-    result = _run(out_dir, generate_key(), overwrite=True)
+    result = _run(signing_profile, out_dir, generate_key(), overwrite=True)
 
     assert result.status == ProcessingStatus.OK, result.message
-    assert calls == ["manifest.json", "prompt.txt", "route.json"]
+    assert calls == ["manifest.json", "prompt.txt", "route.json.sig", "route.json"]
