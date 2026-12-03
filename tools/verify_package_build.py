@@ -411,7 +411,7 @@ INSTALLED_SMOKE = textwrap.dedent(
     import json
     import sys
     from pathlib import Path
-    from unittest.mock import patch
+    from unittest.mock import Mock, patch
 
     def reject_network(event, args):
         if event in {"socket.__new__", "socket.connect", "socket.bind",
@@ -427,6 +427,7 @@ INSTALLED_SMOKE = textwrap.dedent(
     import privacy_gateway as pkg
     from privacy_gateway import GatewayConfig, PrivacyGateway
     from privacy_gateway.crypto import generate_key
+    from privacy_gateway.signing_keys import SigningKeys
 
     module = Path(pkg.__file__).resolve()
     assert Path(sys.prefix).resolve() in module.parents
@@ -460,14 +461,25 @@ INSTALLED_SMOKE = textwrap.dedent(
     assert "DEPENDENCIES: OK\n" in report.getvalue()
     workspace = root / "workspace"
     workspace.mkdir()
+    profile = root / "signing-profile"
+    profile.mkdir(mode=0o700)
     gateway = PrivacyGateway(
-        GatewayConfig(entities_config_path=config, workspace_dir=workspace, strict=True)
+        GatewayConfig(entities_config_path=config, workspace_dir=workspace,
+                      signing_profile_dir=profile, strict=True)
     )
     original = "Contact user@example.com"
     key = generate_key()
+    seeds = {}
+    memory = Mock()
+    memory.get_password.side_effect = lambda service, name: seeds.get((service, name))
+    memory.set_password.side_effect = lambda service, name, value: seeds.update(
+        {(service, name): value}
+    )
     with patch("privacy_gateway.keystore.get_key", return_value=key), patch(
         "privacy_gateway.restore.get_all_keys", return_value=[key]
-    ):
+    ), patch("privacy_gateway.signing_keys._get_backend", return_value=memory):
+        signing = SigningKeys(profile)
+        signing.activate(signing.stage_rotation())
         prepared = gateway.prepare(original, correlation_id="installed-smoke")
         try:
             assert "user@example.com" not in prepared.text

@@ -27,7 +27,7 @@ manifest/route/report fields do not contain the source values in plaintext.
 The system does not prevent multiline/unsupported secrets, passwords outside
 keyword patterns, indirect identification from combinations of fields, semantic
 inference from context, malicious disclosure by a keyring user, compromise of
-restored plaintext, coordinated replacement of route and manifest, or compromised
+restored plaintext, replay of an intact trusted pair, or compromised
 infrastructure/account/process. It is not a legal compliance mechanism for GDPR,
 152-FZ or another law. Ordinary OS-account access and raw backend compromise are
 outside the baseline trust assumptions, not mitigated by reversible tokens.
@@ -39,7 +39,7 @@ outside the baseline trust assumptions, not mitigated by reversible tokens.
 | Source text | Untrusted | Detector and independent validator |
 | YAML | Untrusted | safe loading and routing-schema validation, fail closed |
 | External response | Untrusted | Token classification and strict mode |
-| Route | Untrusted | Version/required-field checks |
+| Route | Untrusted until verified | Ed25519 signature from a key trusted in the selected profile |
 | Manifest | Untrusted until checked | Pair checksum and authenticated Fernet records |
 | Keyring backend | Untrusted until checked | Full-class-name allowlist |
 | Restored text | Sensitive plaintext | Consumer controls destination/access |
@@ -57,6 +57,7 @@ contextually identifying data; inspect the documented limitations.
 | `prompt.txt` | Tokenized text, with supported selected values replaced | Residual undetected/context data may remain |
 | `route.json` | Run metadata, manifest path/checksum and counts | Keep local; metadata is not a provider payload |
 | `manifest.json` | token/type/fingerprint/encrypted-value records | Keep local and protect together with access to keys |
+| `route.json.sig` | Detached signature and key ID | Keep local with the signed pair |
 | Restore `--out` file | Restored source values | Sensitive plaintext |
 | System keyring | Fernet key encoded through latin-1 | OS-protected access required |
 
@@ -76,32 +77,25 @@ that every configuration loader has the routing schema.
 
 ## Artifact-pair integrity
 
-Route metadata contains `format_version`, `status`, `timestamp`, `source_ref`,
-manifest path, `manifest_sha256` for 1.1 and counts, not source values, Fernet keys,
-salts, decrypted fragments or the entire input. Version 1.1 hashes all bytes of the
-final manifest after its atomic publication, then publishes the route atomically.
-The checksum detects mismatches/corruption. It is not authentication, a MAC or a
-signature: someone replacing both files can recompute it. Fernet authenticates
-encrypted records separately. Legacy route 1.0 remains readable without this
-checksum; 1.1 requires it. Unknown versions, missing manifest and mismatches fail
-without disclosing manifest contents.
+Prepare publishes the manifest, protected prompt, detached signature and route
+in that order. Each file is published atomically. Partial publication can leave
+an unusable set. Keep all four files local except the intended protected prompt.
 
 ## Restore validation order
 
-1. Read/parse route and check version.
-2. Select the actual manifest path.
-3. Run `verify_manifest_integrity` on that path.
-4. Only after success, access keyring.
-5. Load/decrypt manifest.
-6. Classify response tokens.
-7. Substitute known values and build the report.
-8. Publish output only after successful completion.
+Signed restore obtains its verification keys from the explicitly chosen local
+profile, outside the artifact workspace. It verifies the 101-byte
+`route.json.sig` against the exact route bytes before using route fields.
+Route 2.0 binds the exact manifest bytes through its signed SHA-256 digest.
+Restore honors an explicit manifest override, resolves relative route paths
+against the route directory and decrypts the same verified snapshot. Authentication
+precedes Fernet key access and plaintext publication, including in lenient mode.
+Missing or invalid signatures, untrusted or revoked keys, and mismatched hashes
+block restoration. Correctly signed pairs can be replayed within a profile.
 
-Integrity verification precedes `get_key`, manifest loading/decryption and record
-processing. Integrity `ConfigurationError` gives exit 3; unavailable/missing key
-gives exit 4. Explicit `--manifest` overrides the route path, and checks apply to
-that actual selection. Absolute route paths are used as-is; relative paths resolve
-against the route's directory, not cwd.
+Legacy restore requires explicit per-call selection for a known archive. Version
+1.0 lacks a checksum, and 1.1–1.2 bind the manifest only by unsigned checksum.
+A missing signature never selects legacy mode. See [ADR-434](ADR-434-artifact-signing.md).
 
 ## Untrusted responses
 
@@ -170,9 +164,8 @@ Only create/status/rotate exist in CLI (ADR-47); there is no CLI deletion comman
 Internal `keystore.delete_key()` irreversibly removes active/retired keys; it is
 not a public library API or CLI command and has no `--yes` requirement.
 
-For full independence from an old key: load the old manifest, decrypt in a trusted
-local environment, encrypt with the new key, atomically save the new manifest and
-recompute the linked route's `manifest_sha256`.
+To migrate a signed archive to a new Fernet key, run signed prepare again
+from trusted source data. Editing the existing manifest invalidates its binding.
 
 ## Retired-key retention
 

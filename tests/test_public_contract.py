@@ -230,6 +230,7 @@ def test_gateway_config_defaults_are_fail_closed() -> None:
     config = GatewayConfig()
     assert config.strict is True
     assert config.keep_artifacts is False
+    assert config.signing_profile_dir is None
     assert config.workspace_dir is None
     assert config.routing_config_path is None
     assert config.entities_config_path is None

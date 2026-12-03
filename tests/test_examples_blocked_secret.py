@@ -51,8 +51,11 @@ def _no_network(*args: object, **kwargs: object) -> NoReturn:
 
 
 @pytest.fixture()
-def temp_root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+def temp_root(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, signing_profile: Path,
+) -> Path:
     """Изолировать домашний каталог, временные файлы и сеть."""
+    monkeypatch.setenv("PGW_EXAMPLE_SIGNING_PROFILE", str(signing_profile))
     home = tmp_path / "home"
     temp = tmp_path / "temp"
     home.mkdir()
@@ -75,11 +78,12 @@ def _load_example() -> dict[str, Any]:
     return runpy.run_path(str(EXAMPLE_PATH), run_name="example_99")
 
 
-def _gateway(workspace: Path) -> PrivacyGateway:
+def _gateway(workspace: Path, signing_profile: Path) -> PrivacyGateway:
     """Создать шлюз с изолированным рабочим каталогом."""
     return PrivacyGateway(
         GatewayConfig(
             entities_config_path=ENTITIES_CONFIG,
+            signing_profile_dir=signing_profile,
             workspace_dir=workspace,
             strict=True,
         )
@@ -163,12 +167,14 @@ def test_spy_provider_fails_loudly_when_called() -> None:
     assert spy.calls == 1
 
 
-def test_prepare_raises_blocked_detection_error(temp_root: Path) -> None:
+def test_prepare_raises_blocked_detection_error(
+    temp_root: Path, signing_profile: Path
+) -> None:
     """Публичный ``prepare`` поднимает ``DetectionError`` со статусом BLOCKED."""
     namespace = _load_example()
     workspace = temp_root / "blocked"
     workspace.mkdir()
-    gateway = _gateway(workspace)
+    gateway = _gateway(workspace, signing_profile)
 
     key = generate_key()
     with (
@@ -183,12 +189,14 @@ def test_prepare_raises_blocked_detection_error(temp_root: Path) -> None:
     assert list(workspace.iterdir()) == []
 
 
-def test_regular_entity_alone_does_not_block(temp_root: Path) -> None:
+def test_regular_entity_alone_does_not_block(
+    temp_root: Path, signing_profile: Path
+) -> None:
     """Обычная сущность без секрета блокировку не вызывает и токенизируется."""
     namespace = _load_example()
     workspace = temp_root / "allowed"
     workspace.mkdir()
-    gateway = _gateway(workspace)
+    gateway = _gateway(workspace, signing_profile)
 
     key = generate_key()
     with patch("privacy_gateway.keystore.get_key", return_value=key):

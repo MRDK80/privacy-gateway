@@ -21,10 +21,12 @@ import subprocess
 import sys
 from collections.abc import Iterator
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 
 from privacy_gateway.crypto import generate_key
+from tests.conftest import _SigningTestBackend, make_signing_profile
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 EXAMPLE_PATH = REPO_ROOT / "examples" / "06_cli_round_trip.md"
@@ -52,6 +54,8 @@ import os
 import privacy_gateway.keystore as keystore
 import privacy_gateway.pipeline as pipeline
 import privacy_gateway.restore as restore
+import privacy_gateway.signing_keys as signing_keys
+from types import SimpleNamespace
 
 _KEY = os.environ["PGW_TEST_KEY"].encode()
 
@@ -60,6 +64,10 @@ keystore.get_all_keys = lambda: [_KEY]
 keystore.key_exists = lambda: True
 pipeline.get_key = keystore.get_key
 restore.get_all_keys = keystore.get_all_keys
+signing_keys._get_backend = lambda: SimpleNamespace(
+    get_password=lambda service, username: os.environ["PGW_TEST_SEED"]
+    if (service, username) == (os.environ["PGW_TEST_SLOT"], "seed") else None
+)
 """
 
 
@@ -91,6 +99,7 @@ class Workspace:
         return self.run(
             "prepare",
             str(self.request),
+            "--signing-profile", str(self.root / "profile"),
             "--out",
             str(self.work),
             "--config",
@@ -119,7 +128,13 @@ def workspace(tmp_path: Path) -> Iterator[Workspace]:
     demo.mkdir()
     (demo / "request.txt").write_text(SYNTH_REQUEST, encoding="utf-8")
 
+    backend = _SigningTestBackend()
+    with patch("privacy_gateway.signing_keys._get_backend", return_value=backend):
+        make_signing_profile(tmp_path / "profile")
+    [(slot, username)] = backend.values
     env = dict(os.environ)
+    env["PGW_TEST_SLOT"] = slot
+    env["PGW_TEST_SEED"] = backend.values[slot, username]
     env["PYTHONPATH"] = str(shim)
     env["PGW_TEST_KEY"] = key.decode()
     env["HOME"] = str(home)
@@ -145,14 +160,15 @@ def test_example_does_not_promise_absent_commands() -> None:
     assert "pgw key delete" not in EXAMPLE_PATH.read_text(encoding="utf-8")
 
 
-def test_prepare_creates_three_artifacts(workspace: Workspace) -> None:
-    """Подготовка даёт код 0, строку OK и ровно три артефакта."""
+def test_prepare_creates_signed_artifacts(workspace: Workspace) -> None:
+    """Подготовка даёт код 0, строку OK и подписанный набор артефактов."""
     result = workspace.prepare()
 
     assert result.returncode == 0, result.stderr
     assert result.stdout.startswith("OK: ")
     assert (workspace.work / "prompt.txt").is_file()
     assert (workspace.work / "route.json").is_file()
+    assert (workspace.work / "route.json.sig").is_file()
     assert (workspace.work / "manifest.json").is_file()
     assert [p.name for p in workspace.work.iterdir() if p.is_dir()] == []
 
@@ -192,6 +208,7 @@ def test_round_trip_restores_original_values(workspace: Workspace) -> None:
     result = workspace.run(
         "restore",
         str(reply),
+        "--signing-profile", str(workspace.root / "profile"),
         "--route",
         str(workspace.work / "route.json"),
         "--out",
@@ -218,6 +235,7 @@ def test_strict_refusal_leaves_no_output(workspace: Workspace) -> None:
     result = workspace.run(
         "restore",
         str(reply),
+        "--signing-profile", str(workspace.root / "profile"),
         "--route",
         str(workspace.work / "route.json"),
         "--out",

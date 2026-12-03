@@ -220,6 +220,8 @@ def load_routing_config(path: Path | None) -> RoutingConfig:
 def verify_manifest_integrity(
     route_data: dict,  # type: ignore[type-arg]
     manifest_path: Path,
+    *,
+    snapshot: bytes | None = None,
 ) -> None:
     """Проверить соответствие manifest.json контрольной сумме в route.json.
 
@@ -272,14 +274,14 @@ def verify_manifest_integrity(
     ):
         raise ConfigurationError("Invalid manifest_sha256 in LOC route.")
 
-    if not manifest_path.exists():
+    if snapshot is None and not manifest_path.exists():
         raise ConfigurationError(
             f"manifest.json not found at path: {manifest_path}. "
             f"The file may have been moved or deleted."
         )
 
     try:
-        actual_bytes = manifest_path.read_bytes()
+        actual_bytes = manifest_path.read_bytes() if snapshot is None else snapshot
     except OSError as exc:
         raise ConfigurationError(
             f"Cannot read manifest file at {manifest_path}: {exc}"

@@ -335,6 +335,18 @@
           "cardinality": "flag",
           "choices": null,
           "default": false
+        },
+        {
+          "name": "signing_profile",
+          "kind": "option",
+          "option_strings": [
+            "--signing-profile"
+          ],
+          "required": false,
+          "type": "path",
+          "cardinality": "one",
+          "choices": null,
+          "default": null
         }
       ],
       "output_formats": [
@@ -355,6 +367,7 @@
         "input_error",
         "internal_error",
         "invalid_arguments",
+        "key_not_found",
         "keystore_error",
         "pending"
       ],
@@ -440,6 +453,30 @@
           "cardinality": "flag",
           "choices": null,
           "default": false
+        },
+        {
+          "name": "signing_profile",
+          "kind": "option",
+          "option_strings": [
+            "--signing-profile"
+          ],
+          "required": false,
+          "type": "path",
+          "cardinality": "one",
+          "choices": null,
+          "default": null
+        },
+        {
+          "name": "legacy_unsigned",
+          "kind": "option",
+          "option_strings": [
+            "--legacy-unsigned"
+          ],
+          "required": false,
+          "type": "boolean",
+          "cardinality": "flag",
+          "choices": null,
+          "default": false
         }
       ],
       "output_formats": [
@@ -461,6 +498,7 @@
         "input_error",
         "internal_error",
         "invalid_arguments",
+        "key_not_found",
         "keystore_error",
         "output_error",
         "restore_error",
@@ -469,6 +507,7 @@
       ],
       "side_effects": [
         "reads_artifacts",
+        "reads_config",
         "reads_input",
         "reads_keyring",
         "writes_output"

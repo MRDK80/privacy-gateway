@@ -41,7 +41,12 @@ def mock_keyring(fernet_key: bytes) -> Iterator[bytes]:
         yield fernet_key
 
 
-def _prepare_artifacts(tmp_path: Path, key: bytes, text: str = SYNTH_TEXT) -> Path:
+def _prepare_artifacts(
+    tmp_path: Path,
+    key: bytes,
+    signing_profile: Path,
+    text: str = SYNTH_TEXT,
+) -> Path:
     """Запустить prepare_pipeline и вернуть out_dir со статусом OK."""
     from privacy_gateway.models import ProcessingStatus
     from privacy_gateway.pipeline import prepare_pipeline
@@ -55,6 +60,7 @@ def _prepare_artifacts(tmp_path: Path, key: bytes, text: str = SYNTH_TEXT) -> Pa
         routing_cfg=cfg,
         key=key,
         out_dir=out_dir,
+        signing_profile_dir=signing_profile,
     )
     assert result.status == ProcessingStatus.OK, f"prepare failed: {result.message}"
     return out_dir
@@ -74,13 +80,14 @@ def _prepare_artifacts(tmp_path: Path, key: bytes, text: str = SYNTH_TEXT) -> Pa
     ],
 )
 def test_no_output_on_failure(
+    signing_profile: Path,
     tmp_path: Path, mock_keyring: bytes, failure_mode: str
 ) -> None:
     """При отказе выходной файл и временные файлы отсутствуют."""
     from privacy_gateway.keystore import KeyNotFoundError
 
     key = mock_keyring
-    out_dir = _prepare_artifacts(tmp_path, key)
+    out_dir = _prepare_artifacts(tmp_path, key, signing_profile)
     route_path = out_dir / "route.json"
     result_path = tmp_path / "restored.txt"
     result_dir = tmp_path
@@ -94,19 +101,21 @@ def test_no_output_on_failure(
         )
         code = run_cli(
             "restore",
+            "--signing-profile", str(signing_profile),
             str(llm_reply_path),
             "--route", str(route_path),
             "--out", str(result_path),
         )
 
     elif failure_mode == "tampered_manifest":
-        out_dir2 = _prepare_artifacts(tmp_path / "out2", key)
+        out_dir2 = _prepare_artifacts(tmp_path / "out2", key, signing_profile)
         (out_dir / "manifest.json").write_bytes(
             (out_dir2 / "manifest.json").read_bytes()
         )
         llm_reply_path = out_dir / "prompt.txt"
         code = run_cli(
             "restore",
+            "--signing-profile", str(signing_profile),
             str(llm_reply_path),
             "--route", str(route_path),
             "--out", str(result_path),
@@ -120,6 +129,7 @@ def test_no_output_on_failure(
         ):
             code = run_cli(
                 "restore",
+                "--signing-profile", str(signing_profile),
                 str(llm_reply_path),
                 "--route", str(route_path),
                 "--out", str(result_path),
@@ -143,16 +153,18 @@ def test_no_output_on_failure(
 
 
 def test_report_does_not_leak_values(
+    signing_profile: Path,
     tmp_path: Path, mock_keyring: bytes, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """Отчёт pgw restore не содержит расшифрованных значений при успешном пути."""
     key = mock_keyring
-    out_dir = _prepare_artifacts(tmp_path, key)
+    out_dir = _prepare_artifacts(tmp_path, key, signing_profile)
     route_path = out_dir / "route.json"
     result_path = tmp_path / "restored.txt"
 
     code = run_cli(
         "restore",
+        "--signing-profile", str(signing_profile),
         str(out_dir / "prompt.txt"),
         "--route", str(route_path),
         "--out", str(result_path),
@@ -184,16 +196,18 @@ def test_report_does_not_leak_values(
 
 
 def test_cli_restore_success(
+    signing_profile: Path,
     tmp_path: Path, mock_keyring: bytes
 ) -> None:
     """pgw restore через CLI: код 0, файл создан, содержимое == исходный текст."""
     key = mock_keyring
-    out_dir = _prepare_artifacts(tmp_path, key)
+    out_dir = _prepare_artifacts(tmp_path, key, signing_profile)
     route_path = out_dir / "route.json"
     result_path = tmp_path / "restored.txt"
 
     code = run_cli(
         "restore",
+        "--signing-profile", str(signing_profile),
         str(out_dir / "prompt.txt"),
         "--route", str(route_path),
         "--out", str(result_path),
@@ -214,6 +228,7 @@ def test_cli_restore_success(
 
 
 def test_cli_restore_strict_failure(
+    signing_profile: Path,
     tmp_path: Path, mock_keyring: bytes, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """
@@ -221,7 +236,7 @@ def test_cli_restore_strict_failure(
     файл отсутствует, значения не утекают.
     """
     key = mock_keyring
-    out_dir = _prepare_artifacts(tmp_path, key)
+    out_dir = _prepare_artifacts(tmp_path, key, signing_profile)
     route_path = out_dir / "route.json"
     result_path = tmp_path / "restored.txt"
 
@@ -234,6 +249,7 @@ def test_cli_restore_strict_failure(
 
     code = run_cli(
         "restore",
+        "--signing-profile", str(signing_profile),
         str(llm_reply_path),
         "--route", str(route_path),
         "--out", str(result_path),

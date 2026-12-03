@@ -95,9 +95,14 @@ a separate version.
    and publication, including in lenient mode. Pair authentication failures
    use the existing CLI integrity error category and Library API
    `IntegrityError`. Local store failures use the existing configuration or
-   key-store categories. Confirm the exact CLI and JSON mappings and the
-   configuration entry points for both public APIs with the owner before
-   implementation. Diagnostics exclude artifact contents, key material and
+   key-store categories. The owner approved `--signing-profile DIR` and
+   `GatewayConfig(signing_profile_dir=...)`, with explicit per-call legacy
+   selection via `--legacy-unsigned` or `legacy_unsigned=True`. A missing or
+   corrupt profile maps to configuration_error (exit 3) / ConfigurationError.
+   Artifact authentication failure maps to configuration_error (exit 3) /
+   IntegrityError. A missing active private key maps to key_not_found (exit 4)
+   and a backend failure to keystore_error (exit 4), both KeyStoreError in the
+   Library API. Diagnostics exclude artifact contents, key material and
    restored values. [CLI JSON contract](ADR-150-cli-json-contract.md)
 
 ## Key storage, trust and rotation

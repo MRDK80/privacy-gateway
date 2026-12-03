@@ -71,6 +71,10 @@ def cli_key(fernet_key: bytes) -> Iterator[bytes]:
         yield fernet_key
 
 
+def _run_prepare(signing_profile: Path, *args: str) -> int:
+    return run_cli("prepare", "--signing-profile", str(signing_profile), *args)
+
+
 def _artifact_paths(out_dir: Path) -> tuple[Path, Path, Path]:
     return (
         out_dir / "prompt.txt",
@@ -94,13 +98,14 @@ def _empty_restore_result(text: str = "восстановлено") -> RestoreRe
 
 
 def test_prepare_success_exit_code_and_stdout(
+    signing_profile: Path,
     tmp_path: Path, cli_key: bytes, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """Успех prepare: код 0, точная строка stdout, пустой stderr."""
     src = input_file(tmp_path, SYNTH_TEXT)
     out_dir = tmp_path / "out"
 
-    code = run_cli("prepare", str(src), "--out", str(out_dir))
+    code = _run_prepare(signing_profile, str(src), "--out", str(out_dir))
 
     captured = capsys.readouterr()
     assert code == 0
@@ -108,12 +113,16 @@ def test_prepare_success_exit_code_and_stdout(
     assert captured.err == ""
 
 
-def test_prepare_success_artifact_layout(tmp_path: Path, cli_key: bytes) -> None:
+def test_prepare_success_artifact_layout(
+    signing_profile: Path,
+    tmp_path: Path,
+    cli_key: bytes,
+) -> None:
     """Артефакты лежат непосредственно в --out DIR, без подкаталогов."""
     src = input_file(tmp_path, SYNTH_TEXT)
     out_dir = tmp_path / "out"
 
-    code = run_cli("prepare", str(src), "--out", str(out_dir))
+    code = _run_prepare(signing_profile, str(src), "--out", str(out_dir))
 
     prompt_path, route_path, manifest_path = _artifact_paths(out_dir)
     assert code == 0
@@ -125,13 +134,14 @@ def test_prepare_success_artifact_layout(tmp_path: Path, cli_key: bytes) -> None
 
 
 def test_prepare_artifacts_have_no_plaintext(
+    signing_profile: Path,
     tmp_path: Path, cli_key: bytes, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """Исходные значения и ключ не попадают в артефакты и вывод."""
     src = input_file(tmp_path, SYNTH_TEXT)
     out_dir = tmp_path / "out"
 
-    code = run_cli("prepare", str(src), "--out", str(out_dir))
+    code = _run_prepare(signing_profile, str(src), "--out", str(out_dir))
 
     prompt_path, route_path, _ = _artifact_paths(out_dir)
     prompt = prompt_path.read_text(encoding="utf-8")
@@ -144,25 +154,33 @@ def test_prepare_artifacts_have_no_plaintext(
     assert not KEY_MATERIAL_RE.search(captured.out)
 
 
-def test_prepare_source_ref_is_file_name(tmp_path: Path, cli_key: bytes) -> None:
+def test_prepare_source_ref_is_file_name(
+    signing_profile: Path,
+    tmp_path: Path,
+    cli_key: bytes,
+) -> None:
     """source_ref в route.json равен имени входного файла."""
     src = input_file(tmp_path, SYNTH_TEXT)
     out_dir = tmp_path / "out"
 
-    code = run_cli("prepare", str(src), "--out", str(out_dir))
+    code = _run_prepare(signing_profile, str(src), "--out", str(out_dir))
 
     route_data = json.loads((out_dir / "route.json").read_text(encoding="utf-8"))
     assert code == 0
     assert route_data["source_ref"] == "input.txt"
 
 
-def test_prepare_source_ref_is_stdin(tmp_path: Path, cli_key: bytes) -> None:
+def test_prepare_source_ref_is_stdin(
+    signing_profile: Path,
+    tmp_path: Path,
+    cli_key: bytes,
+) -> None:
     """При вводе через '-' source_ref равен 'stdin'."""
     out_dir = tmp_path / "out"
     fake_stdin = _FakeStdin(SYNTH_TEXT.encode("utf-8"))
 
     with patch.object(sys, "stdin", fake_stdin):
-        code = run_cli("prepare", "-", "--out", str(out_dir))
+        code = _run_prepare(signing_profile, "-", "--out", str(out_dir))
 
     route_data = json.loads((out_dir / "route.json").read_text(encoding="utf-8"))
     assert code == 0
@@ -175,6 +193,7 @@ def test_prepare_source_ref_is_stdin(tmp_path: Path, cli_key: bytes) -> None:
 
 
 def test_prepare_pending_maps_to_code_2(
+    signing_profile: Path,
     tmp_path: Path, cli_key: bytes, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """PENDING из конвейера → код 2 и точная строка stderr."""
@@ -186,7 +205,7 @@ def test_prepare_pending_maps_to_code_2(
     )
 
     with patch("privacy_gateway.cli.prepare_pipeline", return_value=pending):
-        code = run_cli("prepare", str(src), "--out", str(out_dir))
+        code = _run_prepare(signing_profile, str(src), "--out", str(out_dir))
 
     captured = capsys.readouterr()
     assert code == 2
@@ -196,6 +215,7 @@ def test_prepare_pending_maps_to_code_2(
 
 
 def test_prepare_blocked_maps_to_code_3(
+    signing_profile: Path,
     tmp_path: Path, cli_key: bytes, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """BLOCKED из конвейера → код 3 и точная строка stderr."""
@@ -207,7 +227,7 @@ def test_prepare_blocked_maps_to_code_3(
     )
 
     with patch("privacy_gateway.cli.prepare_pipeline", return_value=blocked):
-        code = run_cli("prepare", str(src), "--out", str(out_dir))
+        code = _run_prepare(signing_profile, str(src), "--out", str(out_dir))
 
     captured = capsys.readouterr()
     assert code == 3
@@ -216,6 +236,7 @@ def test_prepare_blocked_maps_to_code_3(
 
 
 def test_prepare_unexpected_error_maps_to_code_1(
+    signing_profile: Path,
     tmp_path: Path, cli_key: bytes, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """Непредвиденная ошибка конвейера → код 1 и точная строка stderr."""
@@ -226,7 +247,7 @@ def test_prepare_unexpected_error_maps_to_code_1(
         "privacy_gateway.cli.prepare_pipeline",
         side_effect=RuntimeError("сбой конвейера"),
     ):
-        code = run_cli("prepare", str(src), "--out", str(out_dir))
+        code = _run_prepare(signing_profile, str(src), "--out", str(out_dir))
 
     captured = capsys.readouterr()
     assert code == 1
@@ -235,6 +256,7 @@ def test_prepare_unexpected_error_maps_to_code_1(
 
 
 def test_prepare_keystore_error_maps_to_code_4(
+    signing_profile: Path,
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """KeystoreError от get_key() → код 4, ключ и значения не выводятся."""
@@ -245,7 +267,7 @@ def test_prepare_keystore_error_maps_to_code_4(
         "privacy_gateway.cli.get_key",
         side_effect=KeystoreError("небезопасный backend"),
     ):
-        code = run_cli("prepare", str(src), "--out", str(out_dir))
+        code = _run_prepare(signing_profile, str(src), "--out", str(out_dir))
 
     captured = capsys.readouterr()
     assert code == 4
@@ -261,37 +283,39 @@ def test_prepare_keystore_error_maps_to_code_4(
 
 
 def test_prepare_existing_artifacts_blocked_without_overwrite(
+    signing_profile: Path,
     tmp_path: Path, cli_key: bytes, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """Без --overwrite существующие артефакты дают BLOCKED и код 3."""
     src = input_file(tmp_path, SYNTH_TEXT)
     out_dir = tmp_path / "out"
 
-    assert run_cli("prepare", str(src), "--out", str(out_dir)) == 0
+    assert _run_prepare(signing_profile, str(src), "--out", str(out_dir)) == 0
     capsys.readouterr()
 
-    code = run_cli("prepare", str(src), "--out", str(out_dir))
+    code = _run_prepare(signing_profile, str(src), "--out", str(out_dir))
 
     captured = capsys.readouterr()
     assert code == 3
     assert captured.err == (
         "BLOCKED: Output file(s) already exist: prompt.txt, "
-        "route.json, manifest.json. Use --overwrite to allow "
+        "route.json, manifest.json, route.json.sig. Use --overwrite to allow "
         "replacement.\n"
     )
 
 
 def test_prepare_overwrite_flag_allows_replacement(
+    signing_profile: Path,
     tmp_path: Path, cli_key: bytes, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """CLI-флаг --overwrite разрешает замену артефактов."""
     src = input_file(tmp_path, SYNTH_TEXT)
     out_dir = tmp_path / "out"
 
-    assert run_cli("prepare", str(src), "--out", str(out_dir)) == 0
+    assert _run_prepare(signing_profile, str(src), "--out", str(out_dir)) == 0
     capsys.readouterr()
 
-    code = run_cli("prepare", str(src), "--out", str(out_dir), "--overwrite")
+    code = _run_prepare(signing_profile, str(src), "--out", str(out_dir), "--overwrite")
 
     captured = capsys.readouterr()
     assert code == 0
@@ -299,6 +323,7 @@ def test_prepare_overwrite_flag_allows_replacement(
 
 
 def test_prepare_overwrite_from_routing_config_allows_replacement(
+    signing_profile: Path,
     tmp_path: Path, cli_key: bytes, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """overwrite: true из routing YAML разрешает замену без CLI-флага."""
@@ -307,11 +332,11 @@ def test_prepare_overwrite_from_routing_config_allows_replacement(
     routing = tmp_path / "routing.yaml"
     routing.write_text("overwrite: true\n", encoding="utf-8")
 
-    assert run_cli("prepare", str(src), "--out", str(out_dir)) == 0
+    assert _run_prepare(signing_profile, str(src), "--out", str(out_dir)) == 0
     capsys.readouterr()
 
-    code = run_cli(
-        "prepare",
+    code = _run_prepare(
+        signing_profile,
         str(src),
         "--out",
         str(out_dir),
@@ -368,7 +393,10 @@ def test_restore_report_lists_all_four_categories(
     )
 
 
-def test_restore_manifest_override_is_passed_through(tmp_path: Path) -> None:
+def test_restore_manifest_override_is_passed_through(
+    signing_profile: Path,
+    tmp_path: Path,
+) -> None:
     """CLI передаёт выбранный manifest в restore_text(manifest_path_override=)."""
     reply = input_file(tmp_path, SYNTH_LLM_REPLY)
     route_path = tmp_path / "route.json"
@@ -381,6 +409,7 @@ def test_restore_manifest_override_is_passed_through(tmp_path: Path) -> None:
             str(reply),
             "--route",
             str(route_path),
+            "--signing-profile", str(signing_profile),
             "--manifest",
             str(manifest_path),
         )
@@ -391,6 +420,8 @@ def test_restore_manifest_override_is_passed_through(tmp_path: Path) -> None:
         route_path=route_path,
         manifest_path_override=manifest_path,
         strict=True,
+        signing_profile_dir=signing_profile,
+        legacy_unsigned=False,
     )
 
 

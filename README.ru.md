@@ -3,7 +3,7 @@
 [English](https://github.com/MRDK80/privacy-gateway/blob/main/README.md) | [Русский](https://github.com/MRDK80/privacy-gateway/blob/main/README.ru.md)
 
 Translation of: README.md  
-Reviewed against commit: 1b7ae9c5b4ebf29fc591b92a10a001bf41562f65
+Reviewed against commit: 159575a761b7ad44c727cd076a8b3f1d9a4a5f70
 Translation status: current
 
 Локальный CLI-инструмент и библиотека для безопасной подготовки корпоративных
@@ -44,8 +44,7 @@ Translation status: current
 - контекст восстановления, манифест и ключевой материал не передаются
   внешнему обработчику; отправляйте только предназначенный ему защищённый
   текст, а не весь подготовленный payload;
-- `manifest_sha256` в `route.json` связывает пару артефактов и обнаруживает их
-  рассинхронизацию.
+- Ed25519 подтверждает подлинность route 2.0 и связывает его с выбранным манифестом по SHA-256.
 
 Чего он не даёт:
 
@@ -53,7 +52,7 @@ Translation status: current
   классы данных могут остаться необнаруженными;
 - многострочные секреты и пароли вне keyword-паттернов не распознаются;
 - косвенная идентификация по комбинации обезличенных полей не предотвращается;
-- SHA-256 без подписи не защищает от согласованной подмены обоих артефактов;
+- целую подписанную пару можно повторно предъявить в том же профиле доверия;
 - результат `restore` содержит открытый текст и требует той же защиты, что и
   исходный документ.
 
@@ -111,6 +110,25 @@ PowerShell команды без изменения shell profile, bootstrap pip
 окружения. Для CLI key-команды используйте установленный `pgw`, а Python-пример
 выполняйте интерпретатором venv с установленным Library API.
 
+Выберите постоянный каталог профиля подписи вне каталога артефактов. Разрешите
+запись только владельцу, на Windows настройте ACL. Один раз инициализируйте
+профиль в доверенной локальной среде с поддерживаемым системным keyring.
+Пример оператора использует модуль подписи этой версии:
+
+```python
+from pathlib import Path
+from privacy_gateway.signing_keys import SigningKeys
+
+profile = Path("signing-profile")
+profile.mkdir(mode=0o700)
+keys = SigningKeys(profile)
+keys.activate(keys.stage_rotation())
+```
+
+Храните каталог локально. После перезапуска укажите тот же профиль. Для старого
+архива с проверенным происхождением явно укажите `--legacy-unsigned` при
+конкретном вызове restore. Режим принимает только route версий 1.0–1.2.
+
 ```bash
 pgw key create
 python examples/01_quickstart.py
@@ -144,10 +162,10 @@ workspace_clean=True
 Минимальный сквозной цикл:
 
 ```bash
-pgw prepare input.txt --out ./pgw_out
+pgw prepare --signing-profile ./signing-profile input.txt --out ./pgw_out
 # передать содержимое ./pgw_out/prompt.txt во внешнюю модель,
 # ответ сохранить в llm_reply.txt
-pgw restore llm_reply.txt --route ./pgw_out/route.json --out restored.txt
+pgw restore --signing-profile ./signing-profile llm_reply.txt --route ./pgw_out/route.json --out restored.txt
 ```
 
 Строгий режим включён по умолчанию: неизвестный или искажённый токен вызывает
@@ -170,9 +188,10 @@ pgw restore llm_reply.txt --route ./pgw_out/route.json --out restored.txt
 `external_processor` предоставляет приложение.
 
 ```python
+from pathlib import Path
 from privacy_gateway import GatewayConfig, PrivacyGateway
 
-gateway = PrivacyGateway(GatewayConfig())
+gateway = PrivacyGateway(GatewayConfig(signing_profile_dir=Path("signing-profile")))
 
 prepared = gateway.prepare(text, correlation_id="req-1")
 response_text = external_processor(prepared.text)

@@ -37,7 +37,7 @@ What it provides:
 - The restoration context, manifest and key material stay local. Send only the
   protected text intended for the external consumer, never the entire prepared
   payload.
-- `manifest_sha256` in `route.json` binds the artifact pair and detects mismatches.
+- Ed25519 authenticates route 2.0 and its digest of the selected manifest.
 
 What it does not provide:
 
@@ -45,7 +45,7 @@ What it does not provide:
   unknown data classes may remain undetected.
 - Multiline secrets and passwords outside keyword patterns are not recognized.
 - Indirect identification from combinations of pseudonymized fields is not prevented.
-- Unsigned SHA-256 does not protect against coordinated replacement of both artifacts.
+- An intact signed pair may be replayed within the same trust profile.
 - The result of `restore` is plaintext and needs the same protection as the source.
 
 See the [security model](https://github.com/MRDK80/privacy-gateway/blob/main/docs/SECURITY.md),
@@ -103,6 +103,25 @@ pipx and wheel installations do not install repository examples. Use the
 Run the key command with the installed `pgw`, and the Python example with the
 interpreter of a venv containing the library.
 
+Choose a stable owner-controlled directory outside the artifact workspace for the
+signing profile. On Windows configure its ACL for the owner. Initialize it once
+in the trusted local environment with a supported system keyring. The following
+operator snippet uses the signing module shipped with this version:
+
+```python
+from pathlib import Path
+from privacy_gateway.signing_keys import SigningKeys
+
+profile = Path("signing-profile")
+profile.mkdir(mode=0o700)
+keys = SigningKeys(profile)
+keys.activate(keys.stage_rotation())
+```
+
+Keep this directory local. Use the same profile to restore after a restart.
+For an older archive of known provenance, select `--legacy-unsigned` on that
+restore invocation. This mode accepts only route versions 1.0–1.2.
+
 ```bash
 pgw key create
 python examples/01_quickstart.py
@@ -133,10 +152,10 @@ The key-management operations are `create`, `status` and `rotate` under `pgw key
 A minimal end-to-end flow:
 
 ```bash
-pgw prepare input.txt --out ./pgw_out
+pgw prepare --signing-profile ./signing-profile input.txt --out ./pgw_out
 # Send only ./pgw_out/prompt.txt to the external model.
 # Save the response as llm_reply.txt.
-pgw restore llm_reply.txt --route ./pgw_out/route.json --out restored.txt
+pgw restore --signing-profile ./signing-profile llm_reply.txt --route ./pgw_out/route.json --out restored.txt
 ```
 
 Strict mode is the default: an unknown or malformed token causes exit code 5,
@@ -157,9 +176,10 @@ The following sketch assumes a configured keyring and an existing key. `text`
 and `external_processor` are supplied by the application:
 
 ```python
+from pathlib import Path
 from privacy_gateway import GatewayConfig, PrivacyGateway
 
-gateway = PrivacyGateway(GatewayConfig())
+gateway = PrivacyGateway(GatewayConfig(signing_profile_dir=Path("signing-profile")))
 
 prepared = gateway.prepare(text, correlation_id="req-1")
 response_text = external_processor(prepared.text)

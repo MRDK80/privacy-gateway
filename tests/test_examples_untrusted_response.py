@@ -80,8 +80,11 @@ def _isolated_keys(key: bytes) -> Iterator[None]:
 
 
 @pytest.fixture()
-def temp_root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+def temp_root(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, signing_profile: Path,
+) -> Path:
     """Изолировать домашний каталог, временные файлы и сеть."""
+    monkeypatch.setenv("PGW_EXAMPLE_SIGNING_PROFILE", str(signing_profile))
     home = tmp_path / "home"
     temp = tmp_path / "temp"
     home.mkdir()
@@ -196,6 +199,7 @@ def test_provider_receives_only_protected_text(temp_root: Path) -> None:
 
 
 def test_strict_error_hides_values_and_cleans_workspace(
+    signing_profile: Path,
     temp_root: Path,
 ) -> None:
     """Строгий отказ не возвращает текст и не раскрывает значения."""
@@ -205,6 +209,7 @@ def test_strict_error_hides_values_and_cleans_workspace(
     gateway = PrivacyGateway(
         GatewayConfig(
             entities_config_path=ENTITIES_CONFIG,
+            signing_profile_dir=signing_profile,
             workspace_dir=workspace,
             strict=True,
         )
