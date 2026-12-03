@@ -59,9 +59,14 @@ def _prepare_context(result: PipelineResult) -> Any:
     )
 
 
-def test_prepare_success(capsys: pytest.CaptureFixture[str]) -> None:
+def test_prepare_success(
+    signing_profile: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
     with _prepare_context(_prepare(ProcessingStatus.OK)):
-        assert _run("--json", "prepare", "in.txt") == 0
+        assert _run(
+            "--json", "prepare", "in.txt", "--signing-profile", str(signing_profile)
+        ) == 0
     out = capsys.readouterr()
     assert out.err == ""
     assert _payload(out.out) == {
@@ -75,10 +80,14 @@ def test_prepare_success(capsys: pytest.CaptureFixture[str]) -> None:
     (ProcessingStatus.PENDING, 2, "pending"),
     (ProcessingStatus.BLOCKED, 3, "blocked"),
 ])
-def test_prepare_states(status: ProcessingStatus, exit_code: int, code: str,
-                        capsys: pytest.CaptureFixture[str]) -> None:
+def test_prepare_states(
+    signing_profile: Path, status: ProcessingStatus, exit_code: int, code: str,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
     with _prepare_context(_prepare(status)):
-        assert _run("--json", "prepare", "in.txt") == exit_code
+        assert _run(
+            "--json", "prepare", "in.txt", "--signing-profile", str(signing_profile)
+        ) == exit_code
     out = capsys.readouterr()
     assert out.err == "" and _payload(out.out)["error"]["code"] == code
     assert _SECRET not in out.out
@@ -352,3 +361,70 @@ def test_contract_documentation_links() -> None:
     assert "ADR-150-cli-json-contract.md" in (
         root / "examples" / "06_cli_round_trip.md"
     ).read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("command", ["prepare", "restore"])
+def test_profile_is_required_for_signed_operations(
+    tmp_path: Path, command: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    source = tmp_path / "input.txt"
+    source.write_text("synthetic", encoding="utf-8")
+    out = tmp_path / "out"
+    args = ["--json", command, str(source), "--out", str(out)]
+    if command == "restore":
+        args.extend(["--route", str(tmp_path / "route.json")])
+    with patch("privacy_gateway.cli.get_key") as key:
+        assert _run(*args) == 3
+    key.assert_not_called()
+    result = capsys.readouterr()
+    assert _payload(result.out)["error"]["code"] == "configuration_error"
+    assert result.err == ""
+    assert not out.exists()
+
+
+@pytest.mark.parametrize(
+    "failure,code",
+    [
+        (KeyNotFoundError("missing seed"), "key_not_found"),
+        (KeystoreError("keyring unavailable"), "keystore_error"),
+    ],
+)
+def test_prepare_signing_key_errors(
+    tmp_path: Path, signing_profile: Path, capsys: pytest.CaptureFixture[str],
+    failure: Exception, code: str,
+) -> None:
+    source = tmp_path / "input.txt"
+    source.write_text("synthetic", encoding="utf-8")
+    out = tmp_path / "out"
+    with (
+        patch("privacy_gateway.cli.get_key", return_value=_KEY),
+        patch("privacy_gateway.cli.prepare_pipeline", side_effect=failure),
+    ):
+        assert _run(
+            "--json", "prepare", str(source), "--signing-profile",
+            str(signing_profile), "--out", str(out),
+        ) == 4
+    result = capsys.readouterr()
+    assert _payload(result.out)["error"]["code"] == code
+    assert result.err == ""
+    assert not out.exists()
+
+@pytest.mark.parametrize("machine", [False, True])
+def test_prepare_backend_failure_is_sanitized(
+    machine: bool, tmp_path: Path, signing_profile: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    source = tmp_path / "input.txt"
+    source.write_text("synthetic", encoding="utf-8")
+    out = tmp_path / "artifacts"
+    args = ["prepare", str(source), "--signing-profile", str(signing_profile),
+            "--out", str(out)]
+    if machine:
+        args.insert(0, "--json")
+    with patch("privacy_gateway.cli.get_key", side_effect=RuntimeError(_SECRET)):
+        assert _run(*args) == 4
+    captured = capsys.readouterr()
+    assert _SECRET not in captured.err + captured.out
+    if machine:
+        assert _payload(captured.out)["error"]["code"] == "keystore_error"
+    assert not out.exists()

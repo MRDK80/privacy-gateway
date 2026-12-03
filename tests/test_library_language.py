@@ -40,7 +40,8 @@ def test_public_exports_and_documented_methods_have_english_docstrings() -> None
 
 
 def test_library_reference_snippets_run_in_isolated_synthetic_sandbox(
-    sandbox: Path, fernet_key: bytes, monkeypatch: pytest.MonkeyPatch
+    sandbox: Path, fernet_key: bytes, signing_profile: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     def forbidden_backend() -> None:
         raise AssertionError("No real keyring backend may be selected")
@@ -51,6 +52,7 @@ def test_library_reference_snippets_run_in_isolated_synthetic_sandbox(
     text = "Email user@example.com"
     namespace: dict[str, Any] = {
         "text": text,
+        "profile_dir": signing_profile,
         "correlation_id": "synthetic-docs",
         "external_processor": lambda protected: "Reply: " + protected,
         "handle_blocked": lambda status: pytest.fail("Unexpected rejection"),

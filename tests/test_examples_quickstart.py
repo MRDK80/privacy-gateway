@@ -34,6 +34,11 @@ FORBIDDEN_FRAGMENTS = (
 )
 
 
+@pytest.fixture(autouse=True)
+def example_profile(signing_profile: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("PGW_EXAMPLE_SIGNING_PROFILE", str(signing_profile))
+
+
 def _run_example() -> None:
     """Выполнить файл примера как самостоятельный сценарий."""
     runpy.run_path(str(EXAMPLE_PATH), run_name="__main__")

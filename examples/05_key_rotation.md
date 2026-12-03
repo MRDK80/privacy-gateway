@@ -6,6 +6,8 @@
 This is a command guide, not a script safe to run without consequences. Rotation
 irreversibly changes the current user's system keyring.
 
+Provision the local `./signing-profile` once as described in the [quickstart](../README.md).
+
 ## Why there is no executable script
 
 - Key management is CLI-only: `pgw key create`, `pgw key status`, `pgw key rotate`.
@@ -46,7 +48,7 @@ retired: it is a reset, not rotation; earlier generations become unreadable.
 Prepare under K0:
 
 ```bash
-pgw prepare request.txt --out ./work
+pgw prepare --signing-profile ./signing-profile request.txt --out ./work
 ```
 
 Rotate to K1:
@@ -58,7 +60,7 @@ pgw key rotate
 Restore the request prepared under K0:
 
 ```bash
-pgw restore reply.txt --route ./work/route.json
+pgw restore --signing-profile ./signing-profile reply.txt --route ./work/route.json
 ```
 
 No manual re-encryption is required. Restore tries `[active, retired]` and reads

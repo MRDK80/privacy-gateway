@@ -26,7 +26,7 @@ SYNTH_TEXT = (
 
 
 def _run_prepare(
-    tmp_path: Path,
+    signing_profile: Path, tmp_path: Path,
     input_text: str,
     key: bytes,
     overwrite: bool = False,
@@ -52,7 +52,7 @@ def _run_prepare(
         routing_cfg=routing_cfg,
         key=key,
         out_dir=out_dir,
-        overwrite=overwrite,
+        overwrite=overwrite, signing_profile_dir=signing_profile,
     )
 
     return result.status, out_dir
@@ -62,19 +62,21 @@ def _run_prepare(
 # Сквозной путь — OK
 # ---------------------------------------------------------------------------
 
-def test_prepare_creates_artifacts(tmp_path: Path, fernet_key: bytes) -> None:
+def test_prepare_creates_artifacts(
+    signing_profile: Path, tmp_path: Path, fernet_key: bytes
+) -> None:
     key = fernet_key
-    status, out_dir = _run_prepare(tmp_path, SYNTH_TEXT, key)
+    status, out_dir = _run_prepare(signing_profile, tmp_path, SYNTH_TEXT, key)
     assert status == ProcessingStatus.OK
     assert (out_dir / "prompt.txt").exists()
     assert (out_dir / "route.json").exists()
 
 
 def test_prompt_has_no_original_values(
-    tmp_path: Path, fernet_key: bytes
+    signing_profile: Path, tmp_path: Path, fernet_key: bytes
 ) -> None:
     key = fernet_key
-    status, out_dir = _run_prepare(tmp_path, SYNTH_TEXT, key)
+    status, out_dir = _run_prepare(signing_profile, tmp_path, SYNTH_TEXT, key)
     assert status == ProcessingStatus.OK
     content = (out_dir / "prompt.txt").read_bytes()
     assert SYNTH_EMAIL.encode() not in content
@@ -82,10 +84,10 @@ def test_prompt_has_no_original_values(
 
 
 def test_route_json_has_no_sensitive_data(
-    tmp_path: Path, fernet_key: bytes
+    signing_profile: Path, tmp_path: Path, fernet_key: bytes
 ) -> None:
     key = fernet_key
-    status, out_dir = _run_prepare(tmp_path, SYNTH_TEXT, key)
+    status, out_dir = _run_prepare(signing_profile, tmp_path, SYNTH_TEXT, key)
     assert status == ProcessingStatus.OK
     raw = (out_dir / "route.json").read_bytes()
     assert SYNTH_EMAIL.encode() not in raw
@@ -94,10 +96,10 @@ def test_route_json_has_no_sensitive_data(
 
 
 def test_route_json_valid_and_versioned(
-    tmp_path: Path, fernet_key: bytes
+    signing_profile: Path, tmp_path: Path, fernet_key: bytes
 ) -> None:
     key = fernet_key
-    status, out_dir = _run_prepare(tmp_path, SYNTH_TEXT, key)
+    status, out_dir = _run_prepare(signing_profile, tmp_path, SYNTH_TEXT, key)
     assert status == ProcessingStatus.OK
     data = json.loads((out_dir / "route.json").read_text(encoding="utf-8"))
     assert "format_version" in data
@@ -107,10 +109,10 @@ def test_route_json_valid_and_versioned(
 
 
 def test_manifest_created_and_encrypted(
-    tmp_path: Path, fernet_key: bytes
+    signing_profile: Path, tmp_path: Path, fernet_key: bytes
 ) -> None:
     key = fernet_key
-    status, out_dir = _run_prepare(tmp_path, SYNTH_TEXT, key)
+    status, out_dir = _run_prepare(signing_profile, tmp_path, SYNTH_TEXT, key)
     assert status == ProcessingStatus.OK
     manifest_path = out_dir / "manifest.json"
     assert manifest_path.exists()
@@ -121,7 +123,9 @@ def test_manifest_created_and_encrypted(
         assert SYNTH_IP not in entry["encrypted_value"]
 
 
-def test_prepare_from_stdin(tmp_path: Path, fernet_key: bytes) -> None:
+def test_prepare_from_stdin(
+    signing_profile: Path, tmp_path: Path, fernet_key: bytes
+) -> None:
     """Проверяем pipeline напрямую с source_ref=stdin."""
     from privacy_gateway.pipeline import prepare_pipeline
     from privacy_gateway.routing import load_routing_config
@@ -134,7 +138,7 @@ def test_prepare_from_stdin(tmp_path: Path, fernet_key: bytes) -> None:
         source_ref="stdin",
         routing_cfg=cfg,
         key=key,
-        out_dir=out_dir,
+        out_dir=out_dir, signing_profile_dir=signing_profile,
     )
     assert result.status == ProcessingStatus.OK
     assert result.prompt_path is not None
@@ -145,15 +149,17 @@ def test_prepare_from_stdin(tmp_path: Path, fernet_key: bytes) -> None:
 # Блокировка
 # ---------------------------------------------------------------------------
 
-def test_blocked_returns_blocked_status(tmp_path: Path, fernet_key: bytes) -> None:
+def test_blocked_returns_blocked_status(
+    signing_profile: Path, tmp_path: Path, fernet_key: bytes
+) -> None:
     key = fernet_key
     blocked_text = SYNTH_SECRET_KW + "\n"
-    status, out_dir = _run_prepare(tmp_path, blocked_text, key)
+    status, out_dir = _run_prepare(signing_profile, tmp_path, blocked_text, key)
     assert status == ProcessingStatus.BLOCKED
 
 
 def test_pending_returns_pending_status(
-    tmp_path: Path, fernet_key: bytes
+    signing_profile: Path, tmp_path: Path, fernet_key: bytes
 ) -> None:
     """Результат независимой валидации PENDING сохраняется pipeline."""
     from privacy_gateway.pipeline import prepare_pipeline
@@ -177,17 +183,19 @@ def test_pending_returns_pending_status(
             source_ref="test",
             routing_cfg=cfg,
             key=key,
-            out_dir=out_dir,
+            out_dir=out_dir, signing_profile_dir=signing_profile,
         )
 
     assert result.status == ProcessingStatus.PENDING
 
 
-def test_no_artifacts_on_blocked(tmp_path: Path, fernet_key: bytes) -> None:
+def test_no_artifacts_on_blocked(
+    signing_profile: Path, tmp_path: Path, fernet_key: bytes
+) -> None:
     """При BLOCKED ни один файл не создан."""
     key = fernet_key
     blocked_text = SYNTH_SECRET_KW + "\n"
-    status, out_dir = _run_prepare(tmp_path, blocked_text, key)
+    status, out_dir = _run_prepare(signing_profile, tmp_path, blocked_text, key)
     assert status == ProcessingStatus.BLOCKED
     assert not (out_dir / "prompt.txt").exists()
     assert not (out_dir / "route.json").exists()
@@ -195,7 +203,7 @@ def test_no_artifacts_on_blocked(tmp_path: Path, fernet_key: bytes) -> None:
 
 
 def test_error_message_does_not_leak_value(
-    tmp_path: Path, fernet_key: bytes
+    signing_profile: Path, tmp_path: Path, fernet_key: bytes
 ) -> None:
     """Сообщение об ошибке не содержит найденного значения."""
     from privacy_gateway.pipeline import prepare_pipeline
@@ -209,7 +217,7 @@ def test_error_message_does_not_leak_value(
         source_ref="test",
         routing_cfg=cfg,
         key=key,
-        out_dir=out_dir,
+        out_dir=out_dir, signing_profile_dir=signing_profile,
     )
     assert "hunter2" not in result.message  # pragma: allowlist secret
     assert SYNTH_EMAIL not in result.message
@@ -219,15 +227,15 @@ def test_error_message_does_not_leak_value(
 # Границы
 # ---------------------------------------------------------------------------
 
-def test_empty_input(tmp_path: Path, fernet_key: bytes) -> None:
+def test_empty_input(signing_profile: Path, tmp_path: Path, fernet_key: bytes) -> None:
     key = fernet_key
-    status, out_dir = _run_prepare(tmp_path, "", key)
+    status, out_dir = _run_prepare(signing_profile, tmp_path, "", key)
     assert status == ProcessingStatus.BLOCKED
     assert not (out_dir / "prompt.txt").exists()
 
 
 def test_existing_output_not_overwritten(
-    tmp_path: Path, fernet_key: bytes
+    signing_profile: Path, tmp_path: Path, fernet_key: bytes
 ) -> None:
     """При overwrite=False существующие артефакты не затираются."""
     from privacy_gateway.pipeline import prepare_pipeline
@@ -246,7 +254,7 @@ def test_existing_output_not_overwritten(
         routing_cfg=cfg,
         key=key,
         out_dir=out_dir,
-        overwrite=False,
+        overwrite=False, signing_profile_dir=signing_profile,
     )
     assert result.status != ProcessingStatus.OK
     assert existing.read_text(encoding="utf-8") == "original"

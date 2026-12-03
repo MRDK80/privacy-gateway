@@ -7,6 +7,8 @@ clean artifacts. Only implemented commands/flags are used. This is not a script:
 `pgw key create` changes the current account's system keyring. Automated tests in
 `tests/test_examples_cli_round_trip.py` use an isolated keystore instead.
 
+Provision the local `./signing-profile` once as described in the [quickstart](../README.md).
+
 <!-- pgw-section: provider-boundary -->
 ## Safety requirements
 
@@ -60,7 +62,7 @@ not real input or a claim that arbitrary telephone numbers are reserved.
 ## Step 2: prepare
 
 ```bash
-pgw prepare ./pgw_demo/request.txt --out ./pgw_demo/work
+pgw prepare --signing-profile ./signing-profile ./pgw_demo/request.txt --out ./pgw_demo/work
 ```
 
 Exit 0, one stdout line:
@@ -69,7 +71,7 @@ Exit 0, one stdout line:
 OK: <prompt.txt> / <route.json> / <manifest.json>
 ```
 
-Three files appear directly in `./pgw_demo/work`, without subdirectories.
+The three listed files and the detached signature `route.json.sig` appear directly in `./pgw_demo/work`, without subdirectories.
 Prompt and route exclude original values; manifest values are encrypted.
 Repeated prepare to the same directory without `--overwrite` returns 3 with
 `BLOCKED:` in stderr, preserving existing artifacts.
@@ -94,7 +96,7 @@ Add-Content -Encoding utf8 .\pgw_demo\reply.txt "`nСтатус: заявка п
 ## Step 4: restore
 
 ```bash
-pgw restore ./pgw_demo/reply.txt \
+pgw restore --signing-profile ./signing-profile ./pgw_demo/reply.txt \
   --route ./pgw_demo/work/route.json \
   --out ./pgw_demo/restored.txt
 ```
@@ -113,7 +115,7 @@ Strict mode is the default. A token absent from the manifest rejects the respons
 ```bash
 cp ./pgw_demo/work/prompt.txt ./pgw_demo/bad_reply.txt
 printf '\nСвяжитесь с [EMAIL_99].\n' >> ./pgw_demo/bad_reply.txt
-pgw restore ./pgw_demo/bad_reply.txt \
+pgw restore --signing-profile ./signing-profile ./pgw_demo/bad_reply.txt \
   --route ./pgw_demo/work/route.json \
   --out ./pgw_demo/bad_restored.txt
 ```
@@ -150,7 +152,7 @@ there is no CLI key-deletion command. Key management is create/status/rotate.
 | Missing key status |3 | Missing-key stderr |
 | Create key |0 | Created-key stdout |
 | Repeated create |3 | Existing-key stderr |
-| Prepare |0 | OK line, three artifacts |
+| Prepare |0 | OK line, four artifacts |
 | Prepare collision without overwrite |3 | BLOCKED stderr |
 | Restore with output |0 | OK path stdout, report stderr |
 | Strict unknown token |5 | Rejection stderr, no output file |
@@ -166,9 +168,9 @@ keystore through isolated `PYTHONPATH` without real keyring or the user's home.
 ## JSON automation
 
 ```bash
-pgw --json prepare ./pgw_demo/request.txt --out ./pgw_demo/work
+pgw --json prepare --signing-profile ./signing-profile ./pgw_demo/request.txt --out ./pgw_demo/work
 pgw --json key status
-pgw --json restore ./pgw_demo/response.txt \
+pgw --json restore --signing-profile ./signing-profile ./pgw_demo/response.txt \
   --route ./pgw_demo/work/route.json \
   --out ./pgw_demo/restored.txt
 ```

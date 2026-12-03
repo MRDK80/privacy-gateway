@@ -55,7 +55,9 @@ def mock_keyring(fernet_key: bytes) -> Iterator[bytes]:
             yield fernet_key
 
 
-def _run_prepare(tmp_path: Path, key: bytes, text: str = SYNTH_TEXT) -> Path:
+def _run_prepare(
+    signing_profile: Path, tmp_path: Path, key: bytes, text: str = SYNTH_TEXT
+) -> Path:
     """Запустить prepare_pipeline и вернуть out_dir. Проверяет статус OK."""
     from privacy_gateway.models import ProcessingStatus
     from privacy_gateway.pipeline import prepare_pipeline
@@ -68,7 +70,7 @@ def _run_prepare(tmp_path: Path, key: bytes, text: str = SYNTH_TEXT) -> Path:
         source_ref="test_restore.txt",
         routing_cfg=cfg,
         key=key,
-        out_dir=out_dir,
+        out_dir=out_dir, signing_profile_dir=signing_profile,
     )
     assert result.status == ProcessingStatus.OK, f"prepare failed: {result.message}"
     return out_dir
@@ -79,14 +81,16 @@ def _run_prepare(tmp_path: Path, key: bytes, text: str = SYNTH_TEXT) -> Path:
 # ---------------------------------------------------------------------------
 
 
-def test_roundtrip_exact(tmp_path: Path, mock_keyring: bytes) -> None:
+def test_roundtrip_exact(
+    signing_profile: Path, tmp_path: Path, mock_keyring: bytes
+) -> None:
     """prepare → restore без изменений возвращает исходный текст побайтово."""
     key = mock_keyring
-    out_dir = _run_prepare(tmp_path, key)
+    out_dir = _run_prepare(signing_profile, tmp_path, key)
     prompt = (out_dir / "prompt.txt").read_text(encoding="utf-8")
     route_path = out_dir / "route.json"
 
-    result = restore_text(prompt, route_path)
+    result = restore_text(prompt, route_path, signing_profile_dir=signing_profile)
 
     assert result.restored_text is not None
     assert result.restored_text == SYNTH_TEXT
@@ -101,14 +105,16 @@ def test_roundtrip_exact(tmp_path: Path, mock_keyring: bytes) -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_roundtrip_unicode(tmp_path: Path, mock_keyring: bytes) -> None:
+def test_roundtrip_unicode(
+    signing_profile: Path, tmp_path: Path, mock_keyring: bytes
+) -> None:
     """Round-trip корректно работает с кириллицей и Unicode."""
     key = mock_keyring
-    out_dir = _run_prepare(tmp_path, key, text=SYNTH_UNICODE)
+    out_dir = _run_prepare(signing_profile, tmp_path, key, text=SYNTH_UNICODE)
     prompt = (out_dir / "prompt.txt").read_text(encoding="utf-8")
     route_path = out_dir / "route.json"
 
-    result = restore_text(prompt, route_path)
+    result = restore_text(prompt, route_path, signing_profile_dir=signing_profile)
 
     assert result.restored_text is not None
     assert result.restored_text == SYNTH_UNICODE
@@ -120,16 +126,20 @@ def test_roundtrip_unicode(tmp_path: Path, mock_keyring: bytes) -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_unknown_token_strict_fails(tmp_path: Path, mock_keyring: bytes) -> None:
+def test_unknown_token_strict_fails(
+    signing_profile: Path, tmp_path: Path, mock_keyring: bytes
+) -> None:
     """Корректный формат, но отсутствующий токен → RestoreStrictError."""
     key = mock_keyring
-    out_dir = _run_prepare(tmp_path, key)
+    out_dir = _run_prepare(signing_profile, tmp_path, key)
     prompt = (out_dir / "prompt.txt").read_text(encoding="utf-8")
     llm_reply = prompt + " [EMAIL_99]"
     route_path = out_dir / "route.json"
 
     with pytest.raises(RestoreStrictError) as exc_info:
-        restore_text(llm_reply, route_path, strict=True)
+        restore_text(
+            llm_reply, route_path, strict=True, signing_profile_dir=signing_profile
+        )
 
     msg = str(exc_info.value)
     assert "EMAIL_99" in msg
@@ -143,19 +153,25 @@ def test_unknown_token_strict_fails(tmp_path: Path, mock_keyring: bytes) -> None
 # ---------------------------------------------------------------------------
 
 
-def test_malformed_token_detected(tmp_path: Path, mock_keyring: bytes) -> None:
+def test_malformed_token_detected(
+    signing_profile: Path, tmp_path: Path, mock_keyring: bytes
+) -> None:
     """Кандидаты с неверным форматом попадают в tokens_malformed."""
     key = mock_keyring
-    out_dir = _run_prepare(tmp_path, key)
+    out_dir = _run_prepare(signing_profile, tmp_path, key)
     route_path = out_dir / "route.json"
 
     malformed_candidates = ["EMAIL", "EMAIL 1", "email_1"]
     llm_reply = " ".join(f"[{c}]" for c in malformed_candidates)
 
     with pytest.raises(RestoreStrictError):
-        restore_text(llm_reply, route_path, strict=True)
+        restore_text(
+            llm_reply, route_path, strict=True, signing_profile_dir=signing_profile
+        )
 
-    result = restore_text(llm_reply, route_path, strict=False)
+    result = restore_text(
+        llm_reply, route_path, strict=False, signing_profile_dir=signing_profile
+    )
     assert len(result.tokens_malformed) == len(malformed_candidates)
     for candidate in malformed_candidates:
         assert candidate in result.tokens_malformed
@@ -166,12 +182,14 @@ def test_malformed_token_detected(tmp_path: Path, mock_keyring: bytes) -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_missing_token_reported(tmp_path: Path, mock_keyring: bytes) -> None:
+def test_missing_token_reported(
+    signing_profile: Path, tmp_path: Path, mock_keyring: bytes
+) -> None:
     """Известный токен, удалённый из ответа, попадает в tokens_missing."""
     import re
 
     key = mock_keyring
-    out_dir = _run_prepare(tmp_path, key)
+    out_dir = _run_prepare(signing_profile, tmp_path, key)
     route_path = out_dir / "route.json"
     prompt = (out_dir / "prompt.txt").read_text(encoding="utf-8")
 
@@ -181,7 +199,9 @@ def test_missing_token_reported(tmp_path: Path, mock_keyring: bytes) -> None:
     first_token = tokens_in_prompt[0]
     llm_reply = prompt.replace(first_token, "", 1)
 
-    result = restore_text(llm_reply, route_path, strict=True)
+    result = restore_text(
+        llm_reply, route_path, strict=True, signing_profile_dir=signing_profile
+    )
 
     assert result.restored_text is not None
     assert first_token.strip("[]") in result.tokens_missing
@@ -193,12 +213,14 @@ def test_missing_token_reported(tmp_path: Path, mock_keyring: bytes) -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_duplicated_token_behaviour(tmp_path: Path, mock_keyring: bytes) -> None:
+def test_duplicated_token_behaviour(
+    signing_profile: Path, tmp_path: Path, mock_keyring: bytes
+) -> None:
     """Дубль известного токена — все вхождения заменяются, токен в tokens_duplicated."""
     import re
 
     key = mock_keyring
-    out_dir = _run_prepare(tmp_path, key)
+    out_dir = _run_prepare(signing_profile, tmp_path, key)
     route_path = out_dir / "route.json"
     prompt = (out_dir / "prompt.txt").read_text(encoding="utf-8")
 
@@ -208,7 +230,9 @@ def test_duplicated_token_behaviour(tmp_path: Path, mock_keyring: bytes) -> None
     first_token = tokens_in_prompt[0]
     llm_reply = prompt + f" {first_token}"
 
-    result = restore_text(llm_reply, route_path, strict=True)
+    result = restore_text(
+        llm_reply, route_path, strict=True, signing_profile_dir=signing_profile
+    )
 
     assert result.restored_text is not None
     token_key = first_token.strip("[]")
@@ -221,17 +245,21 @@ def test_duplicated_token_behaviour(tmp_path: Path, mock_keyring: bytes) -> None
 # ---------------------------------------------------------------------------
 
 
-def test_lenient_mode_requires_flag(tmp_path: Path, mock_keyring: bytes) -> None:
+def test_lenient_mode_requires_flag(
+    signing_profile: Path, tmp_path: Path, mock_keyring: bytes
+) -> None:
     """Строгий режим по умолчанию; мягкий допускает неизвестные токены."""
     key = mock_keyring
-    out_dir = _run_prepare(tmp_path, key)
+    out_dir = _run_prepare(signing_profile, tmp_path, key)
     route_path = out_dir / "route.json"
     llm_reply = "Результат: [EMAIL_99] готово"
 
     with pytest.raises(RestoreStrictError):
-        restore_text(llm_reply, route_path)
+        restore_text(llm_reply, route_path, signing_profile_dir=signing_profile)
 
-    result = restore_text(llm_reply, route_path, strict=False)
+    result = restore_text(
+        llm_reply, route_path, strict=False, signing_profile_dir=signing_profile
+    )
     assert result.restored_text is not None
     assert "[EMAIL_99]" in result.restored_text
     assert "EMAIL_99" in result.tokens_unknown
@@ -242,17 +270,21 @@ def test_lenient_mode_requires_flag(tmp_path: Path, mock_keyring: bytes) -> None
 # ---------------------------------------------------------------------------
 
 
-def test_accepts_format_version_1_1(tmp_path: Path, mock_keyring: bytes) -> None:
+def test_accepts_signed_format(
+    signing_profile: Path, tmp_path: Path, mock_keyring: bytes
+) -> None:
     """Стандартный путь: format_version 1.1 с корректным manifest_sha256."""
     key = mock_keyring
-    out_dir = _run_prepare(tmp_path, key)
+    out_dir = _run_prepare(signing_profile, tmp_path, key)
 
     route_data = json.loads((out_dir / "route.json").read_text(encoding="utf-8"))
-    assert route_data["format_version"] == "1.1"
+    assert route_data["format_version"] == "2.0"
     assert "manifest_sha256" in route_data
 
     prompt = (out_dir / "prompt.txt").read_text(encoding="utf-8")
-    result = restore_text(prompt, out_dir / "route.json")
+    result = restore_text(
+        prompt, out_dir / "route.json", signing_profile_dir=signing_profile
+    )
     assert result.restored_text is not None
 
 
@@ -292,7 +324,7 @@ def test_accepts_format_version_1_0(tmp_path: Path, fernet_key: bytes) -> None:
     route_path.write_text(json.dumps(route_data), encoding="utf-8")
 
     with patch("privacy_gateway.restore.get_all_keys", return_value=[key]):
-        result = restore_text("Contact: [EMAIL_1]", route_path)
+        result = restore_text("Contact: [EMAIL_1]", route_path, legacy_unsigned=True)
 
     assert result.restored_text is not None
     assert SYNTH_EMAIL in result.restored_text
@@ -309,7 +341,7 @@ def test_rejects_unknown_format_version(tmp_path: Path) -> None:
     manifest_path.write_bytes(b"[]")
 
     route_data = {
-        "format_version": "2.0",
+        "format_version": "9.0",
         "status": "OK",
         "manifest_path": "manifest.json",
     }
@@ -318,13 +350,13 @@ def test_rejects_unknown_format_version(tmp_path: Path) -> None:
 
     decrypt_called = []
     with patch(
-        "privacy_gateway.restore.load_manifest",
+        "privacy_gateway.restore.decode_manifest",
         side_effect=lambda *a, **kw: decrypt_called.append(True),
     ):
         with pytest.raises(
-            ConfigurationError, match="Unknown route.json format_version"
+            ConfigurationError, match="Invalid or unavailable legacy"
         ):
-            restore_text("любой текст", route_path)
+            restore_text("любой текст", route_path, legacy_unsigned=True)
 
     assert not decrypt_called, (
         "load_manifest не должен вызываться при неизвестной версии"
@@ -337,11 +369,11 @@ def test_rejects_unknown_format_version(tmp_path: Path) -> None:
 
 
 def test_integrity_checked_before_decrypt(
-    tmp_path: Path, mock_keyring: bytes
+    signing_profile: Path, tmp_path: Path, mock_keyring: bytes
 ) -> None:
     """При ошибке целостности get_all_keys и load_manifest не вызываются."""
     key = mock_keyring
-    out_dir = _run_prepare(tmp_path, key)
+    out_dir = _run_prepare(signing_profile, tmp_path, key)
 
     manifest_path = out_dir / "manifest.json"
     with manifest_path.open("ab") as f:
@@ -361,11 +393,13 @@ def test_integrity_checked_before_decrypt(
         side_effect=_record_get_all_keys,
     ):
         with patch(
-            "privacy_gateway.restore.load_manifest",
+            "privacy_gateway.restore.decode_manifest",
             side_effect=lambda *a, **kw: load_manifest_called.append(True),
         ):
             with pytest.raises(ConfigurationError):
-                restore_text("любой текст", route_path)
+                restore_text(
+                    "любой текст", route_path, signing_profile_dir=signing_profile
+                )
 
     assert not get_all_keys_called, (
         "get_all_keys не должен вызываться при ошибке целостности"
@@ -380,21 +414,24 @@ def test_integrity_checked_before_decrypt(
 # ---------------------------------------------------------------------------
 
 
-def test_swapped_manifest_rejected(tmp_path: Path, mock_keyring: bytes) -> None:
+def test_swapped_manifest_rejected(
+    signing_profile: Path, tmp_path: Path, mock_keyring: bytes
+) -> None:
     """Манифест от второго запуска с route.json первого → ConfigurationError."""
     key = mock_keyring
-    out_dir1 = _run_prepare(tmp_path / "run1", key)
-    out_dir2 = _run_prepare(tmp_path / "run2", key)
+    out_dir1 = _run_prepare(signing_profile, tmp_path / "run1", key)
+    out_dir2 = _run_prepare(signing_profile, tmp_path / "run2", key)
 
     prompt1 = (out_dir1 / "prompt.txt").read_text(encoding="utf-8")
     route_path1 = out_dir1 / "route.json"
     foreign_manifest = out_dir2 / "manifest.json"
 
-    with pytest.raises(ConfigurationError, match="integrity check failed"):
+    with pytest.raises(ConfigurationError, match="checksum mismatch"):
         restore_text(
             prompt1,
             route_path1,
             manifest_path_override=foreign_manifest,
+            signing_profile_dir=signing_profile,
         )
 
 
@@ -439,7 +476,7 @@ def test_manifest_path_resolution(tmp_path: Path, fernet_key: bytes) -> None:
     try:
         os.chdir(tmp_path)
         with patch("privacy_gateway.restore.get_all_keys", return_value=[key]):
-            result = restore_text("[EMAIL_1]", route_path)
+            result = restore_text("[EMAIL_1]", route_path, legacy_unsigned=True)
     finally:
         os.chdir(original_cwd)
 
@@ -452,10 +489,12 @@ def test_manifest_path_resolution(tmp_path: Path, fernet_key: bytes) -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_wrong_key_readable_error(tmp_path: Path, mock_keyring: bytes) -> None:
+def test_wrong_key_readable_error(
+    signing_profile: Path, tmp_path: Path, mock_keyring: bytes
+) -> None:
     """Расшифровка чужим ключом → ConfigurationError без утечки шифротекста."""
     key = mock_keyring
-    out_dir = _run_prepare(tmp_path, key)
+    out_dir = _run_prepare(signing_profile, tmp_path, key)
     route_path = out_dir / "route.json"
     prompt = (out_dir / "prompt.txt").read_text(encoding="utf-8")
 
@@ -463,7 +502,7 @@ def test_wrong_key_readable_error(tmp_path: Path, mock_keyring: bytes) -> None:
 
     with patch("privacy_gateway.restore.get_all_keys", return_value=[wrong_key]):
         with pytest.raises(ConfigurationError) as exc_info:
-            restore_text(prompt, route_path)
+            restore_text(prompt, route_path, signing_profile_dir=signing_profile)
 
     msg = str(exc_info.value)
     assert msg.strip()
@@ -480,17 +519,19 @@ def test_wrong_key_readable_error(tmp_path: Path, mock_keyring: bytes) -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_tampered_manifest_detected(tmp_path: Path, mock_keyring: bytes) -> None:
+def test_tampered_manifest_detected(
+    signing_profile: Path, tmp_path: Path, mock_keyring: bytes
+) -> None:
     """Изменение байта в manifest.json → ConfigurationError (integrity check)."""
     key = mock_keyring
-    out_dir = _run_prepare(tmp_path, key)
+    out_dir = _run_prepare(signing_profile, tmp_path, key)
     manifest_path = out_dir / "manifest.json"
 
     with manifest_path.open("ab") as f:
         f.write(b"X")
 
-    with pytest.raises(ConfigurationError, match="integrity check failed"):
+    with pytest.raises(ConfigurationError, match="checksum mismatch"):
         restore_text(
             "любой текст",
-            out_dir / "route.json",
+            out_dir / "route.json", signing_profile_dir=signing_profile,
         )
