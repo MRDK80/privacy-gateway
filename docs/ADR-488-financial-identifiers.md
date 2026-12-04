@@ -105,13 +105,22 @@ Format references for US, UK and international fields.
    `AMOUNT` or dictionary match. Preserve coverage checks for `LOC` and local
    NER findings. A crossing sensitive span blocks preparation if no allowed
    replacement plan can cover it fully while preserving the financial label.
-2. The independent validator checks the resulting text for residual
-   values in identifiable financial fields. It does not derive coverage from
-   the detector's accepted findings. Apply the original validation rules too.
-   An unresolved supported field, a preexisting literal of a reserved
-   financial token in profile-enabled input, or a financial finding that
-   routing disallows results in `BLOCKED`. Publish no new protected artifacts
-   on this result. Local diagnostics can report rule, type and position.
+2. Before replacement, the independent validator reads the original text
+   locally and independently validates the bank jurisdiction cues within each
+   block. Retain the block's line range and jurisdiction evidence in memory,
+   including conflicting cues, without retaining raw cue values. Financial
+   replacements preserve line boundaries, so the residual scan applies this
+   evidence to the corresponding lines of the resulting text. A replaced
+   routing number or sort code still supplies its original, independently
+   validated jurisdiction. The detector's accepted findings provide no
+   coverage evidence, and a token-shaped string alone supplies no jurisdiction.
+   If a block with supported or conflicting evidence cannot be associated
+   with the resulting text, preparation fails closed.
+   Apply the original validation rules too. A residual value in an identifiable
+   financial field, an unresolved supported field, an input literal of a reserved
+   financial token, or a financial finding that routing disallows results in
+   `BLOCKED` with the profile enabled. Publish no new protected artifacts on
+   this result. Local diagnostics can report rule, type and position.
    Keep source values and fragments out of diagnostics, logs and errors.
 3. Use the existing token grammar, for example `[RUINN_1]`, with counters
    scoped to a document. Reuse a financial token only for the same type and
@@ -198,6 +207,27 @@ share a different block.
   numbers. Repeat with the profile disabled, a routing exclusion, a contained
   heuristic overlap and an overlap with a secret. Exercise independent
   validation with a financial value deliberately left in the protected text.
+- Exercise both partial replacements below. Each pair of lines is a separate
+  bank block whose routing field is its sole jurisdiction cue. Start with the
+  original routing values from the invoice and simulate a detector miss on the
+  corresponding generic account field. The independent residual validation
+  must make `prepare` return `BLOCKED` without publishing new artifacts in
+  each case.
+
+  UK block after the partial replacement
+
+  ```text
+  Sort code: [UKSORT_1]
+  Account number: 00001234
+  ```
+
+  US block after the partial replacement
+
+  ```text
+  ABA routing number: [USABA_1]
+  Account number: 0000 7812
+  ```
+
 - Pass the protected text verbatim to restore using the same trusted signing
   profile. Assert `restored_text == original_text` for both documents,
   including leading zeros, spaces in the accounts and IBAN, and hyphens in
