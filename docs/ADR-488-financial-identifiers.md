@@ -106,16 +106,20 @@ Format references for US, UK and international fields.
    NER findings. A crossing sensitive span blocks preparation if no allowed
    replacement plan can cover it fully while preserving the financial label.
 2. Before replacement, the independent validator reads the original text
-   locally and independently validates the bank jurisdiction cues within each
-   block. Retain the block's line range and jurisdiction evidence in memory,
-   including conflicting cues, without retaining raw cue values. Financial
-   replacements preserve line boundaries, so the residual scan applies this
-   evidence to the corresponding lines of the resulting text. A replaced
-   routing number or sort code still supplies its original, independently
+   locally and independently validates the tax and bank jurisdiction cues
+   within each block. Retain the block's line range and jurisdiction evidence
+   in memory, including conflicting cues, without retaining raw cue values.
+   Keep tax and banking evidence scoped to their respective fields. Record
+   each independently identified financial field's label, line number and
+   ordinal among fields on that line for the residual scan. This matching
+   does not rely on unchanged character offsets.
+   Financial replacements preserve line boundaries, so the residual scan
+   applies the evidence to the corresponding fields of the resulting text.
+   A cue replaced by any detector still supplies its original, independently
    validated jurisdiction. The detector's accepted findings provide no
    coverage evidence, and a token-shaped string alone supplies no jurisdiction.
-   If a block with supported or conflicting evidence cannot be associated
-   with the resulting text, preparation fails closed.
+   If a block with supported or conflicting evidence or one of its identified
+   fields cannot be associated with the resulting text, preparation fails closed.
    Apply the original validation rules too. A residual value in an identifiable
    financial field, an unresolved supported field, an input literal of a reserved
    financial token, or a financial finding that routing disallows results in
@@ -226,6 +230,18 @@ share a different block.
   ```text
   ABA routing number: [USABA_1]
   Account number: 0000 7812
+  ```
+
+- Exercise the equivalent tax case with a synthetic `ORG` dictionary entry
+  for `RU`. In the same tax block, the validator independently reads
+  `Tax jurisdiction: RU` from the original text. Simulate a financial
+  detector miss on the generic `Tax ID` field. If the dictionary replacement
+  produces the following text, `prepare` must return `BLOCKED` without
+  publishing new artifacts.
+
+  ```text
+  Tax jurisdiction: [ORG_1]
+  Tax ID: 0173123456
   ```
 
 - Pass the protected text verbatim to restore using the same trusted signing
