@@ -133,6 +133,32 @@ def test_independent_scan_keeps_tax_cue_after_legacy_replacement(
     assert not (config.parent / "out").exists()
 
 
+def test_independent_guard_blocks_field_missed_by_detector_grammar(
+    config: Path, signing_profile: Path, fernet_key: bytes
+) -> None:
+    source = "- ИНН: 0173123456"
+    assert detect_entities(source, load_config(config)) == []
+    result = prepare(source, config, signing_profile, fernet_key)
+    assert result.status == ProcessingStatus.BLOCKED
+    assert not (config.parent / "out").exists()
+
+
+def test_tab_after_colon_preserves_field_layout(
+    config: Path, signing_profile: Path, fernet_key: bytes
+) -> None:
+    source = "ИНН:\t 0173123456\tНомер заказа: 014301009\n"
+    prepared = prepare(source, config, signing_profile, fernet_key)
+    assert prepared.status == ProcessingStatus.OK
+    assert prepared.prompt_path and prepared.route_path
+    protected = prepared.prompt_path.read_text(encoding="utf-8")
+    assert protected == "ИНН:\t [RUINN_1]\tНомер заказа: 014301009\n"
+    with patch("privacy_gateway.restore.get_all_keys", return_value=[fernet_key]):
+        restored = restore_text(
+            protected, prepared.route_path, signing_profile_dir=signing_profile
+        )
+    assert restored.restored_text == source
+
+
 def test_disabled_and_cross_block_generic_fields(
     config: Path, signing_profile: Path, fernet_key: bytes
 ) -> None:
@@ -209,7 +235,11 @@ def test_routing_exclusion_blocks_prepare(
 def test_financial_manifest_values_do_not_depend_on_diagnostic_fingerprint(
     config: Path, signing_profile: Path, fernet_key: bytes
 ) -> None:
-    text = "ИНН: 0173123456\nИНН физлица: 017312345673\n"
+    text = (
+        "Email: synthetic@example.com\n"  # pragma: allowlist secret
+        "ИНН: 0173123456\n"
+        "ИНН физлица: 017312345673\n"
+    )
     with patch("privacy_gateway.detector._safe_fingerprint", return_value="0" * 12):
         prepared = prepare(text, config, signing_profile, fernet_key)
     assert prepared.status == ProcessingStatus.OK

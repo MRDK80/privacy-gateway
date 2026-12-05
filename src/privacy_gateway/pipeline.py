@@ -50,7 +50,8 @@ from privacy_gateway.detector import (
     detect_with_model_spans,
     load_config,
 )
-from privacy_gateway.financial import FINANCIAL_TYPES, FinancialValidation
+from privacy_gateway.financial import FINANCIAL_TYPES
+from privacy_gateway.financial_validation import FinancialValidation
 from privacy_gateway.keystore import (
     get_key as get_key,  # noqa: F401 — top-level import required for patch()
 )
@@ -455,7 +456,9 @@ def prepare_pipeline(
 
     # --- Манифест ---
     fp_to_value: dict[str, str] = {
-        e.fingerprint: text[e.start : e.end] for e in entities_to_tokenize
+        e.fingerprint: text[e.start : e.end]
+        for e in entities_to_tokenize
+        if e.entity_type not in FINANCIAL_TYPES
     }
     manifest_values = [
         text[slice(*r.source_span)]

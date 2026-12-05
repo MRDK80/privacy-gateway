@@ -1,4 +1,4 @@
-"""Russian financial field grammar and source-bound residual checks (ADR-488)."""
+"""Russian financial detection and format rules (ADR-488)."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import re
 from collections.abc import Iterator
 from dataclasses import dataclass
 
-from privacy_gateway.models import EntityType, TokenRecord
+from privacy_gateway.models import EntityType
 
 FINANCIAL_TYPES = frozenset(
     {
@@ -17,12 +17,6 @@ FINANCIAL_TYPES = frozenset(
         EntityType.RUCORR,
     }
 )
-_RESERVED_TOKEN = re.compile(
-    r"\[(?:"
-    + "|".join(sorted(kind.value for kind in FINANCIAL_TYPES))
-    + r")_[1-9][0-9]*\]"
-)
-
 _INN = {"инн", "инн физлица", "inn", "russian tax id"}
 _KPP = {"кпп", "kpp"}
 _BIK = {"бик", "russian bik"}
@@ -81,7 +75,7 @@ _HEADER = re.compile(
 )
 _COLUMN = re.compile(r"[;|\t]")
 _QUOTED = re.compile(r'\"[^"\r\n]*\"|«[^»\r\n]*»|“[^”\r\n]*”')
-_PREFIX = re.compile(r"(?:[ \u00a0]*(?:№|#))?[ \u00a0]*")
+_PREFIX = re.compile(r"(?:[ \t\u00a0]*(?:№|#))?[ \t\u00a0]*")
 _TRAILING = " \u00a0,."
 _WRAPPERS = {"(": ")", '"': '"', "'": "'", "«": "»", "“": "”"}
 _ACCOUNT = re.compile(r"[0-9]+(?:(?:[ \u00a0][0-9]+)+|(?:-[0-9]+)+)?")
@@ -94,21 +88,14 @@ class Field:
 
     label: str
     block: int
-    line: int
-    ordinal: int
     start: int
     end: int
-
-    @property
-    def identity(self) -> tuple[int, int, str]:
-        return self.line, self.ordinal, self.label
 
 
 @dataclass(frozen=True)
 class FinancialField:
     """A classified field and the positions of its validatable values."""
 
-    field: Field
     types: tuple[EntityType, ...]
     spans: tuple[tuple[int, int], ...]
     valid: bool
@@ -117,7 +104,7 @@ class FinancialField:
 def _fields(text: str) -> Iterator[Field]:
     offset = 0
     block = 0
-    for line_number, raw in enumerate(text.splitlines(keepends=True)):
+    for raw in text.splitlines(keepends=True):
         line = raw.rstrip("\r\n")
         if not line.strip() or _HEADER.match(line):
             block += 1
@@ -129,18 +116,18 @@ def _fields(text: str) -> Iterator[Field]:
                 quoted = next(quotes, None)
             if quoted is None or match.start() < quoted.start():
                 matches.append(match)
-        ordinal = 0
+        has_field = False
         for index, match in enumerate(matches):
             # A label starts a line/column or follows a previously labelled field.
-            if ordinal == 0 and _COLUMN.split(line[: match.start()])[-1].strip():
+            if not has_field and _COLUMN.split(line[: match.start()])[-1].strip():
                 continue
             end = matches[index + 1].start() if index + 1 < len(matches) else len(line)
-            boundary = _COLUMN.search(line, match.end(), end)
-            if boundary:
-                end = boundary.start()
             mark = _PREFIX.match(line, match.end(), end)
             assert mark is not None
             start = mark.end()
+            boundary = _COLUMN.search(line, start, end)
+            if boundary:
+                end = boundary.start()
             end = start + len(line[start:end].rstrip(_TRAILING))
             if start < end and line[start] in _WRAPPERS:
                 if line[end - 1] == _WRAPPERS[line[start]] and end - start > 1:
@@ -153,12 +140,10 @@ def _fields(text: str) -> Iterator[Field]:
             yield Field(
                 match["label"].lower(),
                 block,
-                line_number,
-                ordinal,
                 offset + start,
                 offset + end,
             )
-            ordinal += 1
+            has_field = True
         offset += len(raw)
 
 
@@ -234,7 +219,6 @@ def _classify(
             )
         )
         return FinancialField(
-            field,
             (EntityType.RUINN, EntityType.RUKPP),
             spans,
             valid and not tax_conflict,
@@ -242,21 +226,20 @@ def _classify(
     if label in _INN or (label == "tax id" and "ru" in tax):
         lengths = (12,) if label == "инн физлица" else (10, 12)
         return FinancialField(
-            field,
             (EntityType.RUINN,),
             span,
             not tax_conflict and _valid_inn(value, lengths),
         )
     if label in _KPP:
         return FinancialField(
-            field, (EntityType.RUKPP,), span, not tax_conflict and _valid_kpp(value)
+            (EntityType.RUKPP,), span, not tax_conflict and _valid_kpp(value)
         )
     if label in _BIK or (label == "bic" and "ru" in bank and value[:1].isdigit()):
         return FinancialField(
-            field, (EntityType.RUBIK,), span, not bank_conflict and _valid_bik(value)
+            (EntityType.RUBIK,), span, not bank_conflict and _valid_bik(value)
         )
     if label == "account number" and "ru" in bank:
-        return FinancialField(field, (), (), False)
+        return FinancialField((), (), False)
     settlement = label in _SETTLEMENT or (
         label == "settlement account" and "ru" in bank
     )
@@ -266,7 +249,6 @@ def _classify(
     if settlement or correspondent:
         kind = EntityType.RUCORR if correspondent else EntityType.RUACCOUNT
         return FinancialField(
-            field,
             (kind,),
             span,
             not bank_conflict and _valid_account(value, correspondent, biks),
@@ -303,49 +285,3 @@ def inspect_fields(text: str) -> Iterator[FinancialField]:
             result = _classify(text, field, tax, bank, biks)
             if result is not None:
                 yield result
-
-
-@dataclass(frozen=True)
-class FinancialValidation:
-    """Original field identities and source positions, with no plaintext values."""
-
-    fields: tuple[FinancialField, ...]
-    has_reserved_token: bool
-
-    @classmethod
-    def inspect(cls, text: str) -> FinancialValidation:
-        """Capture original scope before other detectors replace cues or labels."""
-        return cls(
-            tuple(inspect_fields(text)), _RESERVED_TOKEN.search(text) is not None
-        )
-
-    def accepts(self, text: str, records: list[TokenRecord]) -> bool:
-        """Require the actual output field to contain its assigned token(s)."""
-        if self.has_reserved_token or any(not item.valid for item in self.fields):
-            return False
-        if not self.fields:
-            return True
-        output = {field.identity: field for field in _fields(text)}
-        tokens = {
-            (record.entity_type, record.source_span): record.token
-            for record in records
-            if record.entity_type in FINANCIAL_TYPES
-        }
-        for item in self.fields:
-            field = output.get(item.field.identity)
-            if field is None or field.block != item.field.block:
-                return False
-            value = text[field.start : field.end]
-            spans = (
-                _paired_spans(field, value)
-                if len(item.types) == 2
-                else ((field.start, field.end),)
-            )
-            if len(spans) != len(item.types):
-                return False
-            for kind, original, protected in zip(
-                item.types, item.spans, spans, strict=True
-            ):
-                if tokens.get((kind, original)) != text[slice(*protected)]:
-                    return False
-        return True
