@@ -45,10 +45,13 @@ from privacy_gateway.artifact_signing import (
 )
 from privacy_gateway.detector import (
     DetectorConfig,
+    FinancialOverlap,
     detect_entities,
     detect_with_model_spans,
     load_config,
 )
+from privacy_gateway.financial import FINANCIAL_TYPES
+from privacy_gateway.financial_validation import FinancialValidation
 from privacy_gateway.keystore import (
     get_key as get_key,  # noqa: F401 — top-level import required for patch()
 )
@@ -100,6 +103,15 @@ def _safe_findings_summary(findings: list[Any]) -> list[dict[str, Any]]:
         }
         for f in findings
     ]
+
+
+def _covers(start: int, end: int, entities: list[DetectedEntity]) -> bool:
+    covered = start
+    for item in entities:
+        if covered >= end or item.start > covered:
+            break
+        covered = max(covered, item.end)
+    return covered >= end
 
 
 def _write_atomic(
@@ -279,14 +291,31 @@ def prepare_pipeline(
         raise
 
     # --- Детектор ---
+    blocked_types = frozenset(routing_cfg.block_unconditionally)
+    allowed_types = frozenset(routing_cfg.tokenize_types)
+    financial_validation = None
+    financial_overlap = None
+    if detector_cfg.financial_identifiers:
+        financial_validation = FinancialValidation.inspect(text)
+        financial_overlap = FinancialOverlap(blocked_types)
     model_spans: set[tuple[int, int, str]] = set()
     supplemental: dict[tuple[int, int, str], float] = {}
     if detector_cfg.ner_model_dir is None:
-        entities = detect_entities(text, detector_cfg)
+        if financial_overlap is None:
+            entities = detect_entities(text, detector_cfg)
+        else:
+            entities = detect_entities(
+                text, detector_cfg, financial_overlap=financial_overlap
+            )
     else:
-        entities, model_spans = detect_with_model_spans(
-            text, detector_cfg, supplemental
-        )
+        if financial_overlap is None:
+            entities, model_spans = detect_with_model_spans(
+                text, detector_cfg, supplemental
+            )
+        else:
+            entities, model_spans = detect_with_model_spans(
+                text, detector_cfg, supplemental, financial_overlap=financial_overlap
+            )
 
     # --- Жёсткая блокировка секретов (fail closed, ADR-11) ---
     secret_entities = [e for e in entities if e.secret_kind is not None]
@@ -309,9 +338,6 @@ def prepare_pipeline(
         )
 
     # --- Блокировка по routing_cfg.block_unconditionally ---
-    blocked_types = frozenset(routing_cfg.block_unconditionally)
-    allowed_types = frozenset(routing_cfg.tokenize_types)
-
     found_blocked = [e for e in entities if e.entity_type.value in blocked_types]
     if found_blocked:
         summary = [
@@ -325,6 +351,12 @@ def prepare_pipeline(
                 "blocked type(s). Processing aborted."
             ),
             findings_summary=summary,
+        )
+
+    if financial_overlap is not None and financial_overlap.has_blocked_candidate:
+        return PipelineResult(
+            status=ProcessingStatus.BLOCKED,
+            message="An overlapping detection is blocked by policy.",
         )
 
     locations = [e for e in entities if e.entity_type == EntityType.LOC]
@@ -348,13 +380,17 @@ def prepare_pipeline(
     # --- Фильтрация: только разрешённые типы ---
     entities_to_tokenize = [e for e in entities if e.entity_type.value in allowed_types]
 
+    if financial_overlap is not None and any(
+        not _covers(start, end, entities_to_tokenize)
+        for start, end in financial_overlap.crossing
+    ):
+        return PipelineResult(
+            status=ProcessingStatus.BLOCKED,
+            message="An overlap would leave part of the text unprotected.",
+        )
+
     for start, end, _ in sorted(model_spans):
-        covered = start
-        for item in entities_to_tokenize:
-            if covered >= end or item.start > covered:
-                break
-            covered = max(covered, item.end)
-        if covered < end:
+        if not _covers(start, end, entities_to_tokenize):
             return PipelineResult(
                 status=ProcessingStatus.BLOCKED,
                 message="Routing would leave a local NER detection unprotected.",
@@ -372,7 +408,9 @@ def prepare_pipeline(
     )
 
     # Preserve validation failures from the original protection plan.
-    validation = validate(tokenized_text)
+    validation = validate(
+        tokenized_text, financial_identifiers=detector_cfg.financial_identifiers
+    )
     if masks and validation.status == ProcessingStatus.OK:
         if any(mask.entity_type.value not in allowed_types for mask in masks):
             return PipelineResult(
@@ -386,7 +424,17 @@ def prepare_pipeline(
         tokenized_text, token_records = tokenize(
             text, entities_to_tokenize, strategy=strategy
         )
-        validation = validate(tokenized_text)
+        validation = validate(
+            tokenized_text, financial_identifiers=detector_cfg.financial_identifiers
+        )
+
+    if financial_validation is not None and not financial_validation.accepts(
+        tokenized_text, token_records
+    ):
+        return PipelineResult(
+            status=ProcessingStatus.BLOCKED,
+            message="Financial field validation blocked preparation.",
+        )
 
     if validation.status != ProcessingStatus.OK:
         findings_summary = _safe_findings_summary(validation.findings)
@@ -408,9 +456,16 @@ def prepare_pipeline(
 
     # --- Манифест ---
     fp_to_value: dict[str, str] = {
-        e.fingerprint: text[e.start : e.end] for e in entities_to_tokenize
+        e.fingerprint: text[e.start : e.end]
+        for e in entities_to_tokenize
+        if e.entity_type not in FINANCIAL_TYPES
     }
-    manifest_values = [fp_to_value.get(r.fingerprint, "") for r in token_records]
+    manifest_values = [
+        text[slice(*r.source_span)]
+        if r.entity_type in FINANCIAL_TYPES and r.source_span is not None
+        else fp_to_value.get(r.fingerprint, "")
+        for r in token_records
+    ]
     manifest_entries = build_manifest(token_records, manifest_values, key)
     token_counts: dict[str, int] = {}
     for record in token_records:
