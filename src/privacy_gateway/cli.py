@@ -32,10 +32,15 @@ from contextvars import ContextVar
 from dataclasses import dataclass
 from io import StringIO
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, Literal, cast
 
-from privacy_gateway.artifact_signing import signing_profile
-from privacy_gateway.input_parser import read_input
+from privacy_gateway.artifact_signing import (
+    SIGNED_JSON_ROUTE_VERSION,
+    read_signed_route,
+    signing_profile,
+)
+from privacy_gateway.input_parser import read_input, read_json_input
+from privacy_gateway.json_document import DocumentError, parse_document
 from privacy_gateway.keystore import KeyNotFoundError, KeystoreError, get_key
 from privacy_gateway.models import (
     ConfigurationError,
@@ -306,6 +311,13 @@ def _build_parser() -> argparse.ArgumentParser:
         help=("Path to detector entities.yaml. Default: config.example/entities.yaml."),
     )
     prepare_parser.add_argument(
+        "--input-format",
+        metavar="FORMAT",
+        choices=("text", "json"),
+        default="text",
+        help="Input format (text or json). JSON requires UTF-8 without a BOM.",
+    )
+    prepare_parser.add_argument(
         "--encoding",
         metavar="ENC",
         default=None,
@@ -461,12 +473,21 @@ def _cmd_detect(args: argparse.Namespace) -> int:
 
 def _cmd_prepare(args: argparse.Namespace) -> int:
     """Обработка команды prepare."""
+    document_format: Literal["text", "json"] = args.input_format
     try:
-        input_text = (
-            read_input(args.file, encoding=args.encoding)
-            if args.encoding
-            else read_input(args.file)
-        )
+        if document_format == "json":
+            if args.encoding and args.encoding.lower().replace("_", "-") != "utf-8":
+                raise InputError("JSON input must use UTF-8.")
+            input_text = read_json_input(args.file)
+            parse_document(input_text.text)
+        else:
+            input_text = (
+                read_input(args.file, encoding=args.encoding)
+                if args.encoding
+                else read_input(args.file)
+            )
+    except DocumentError as exc:
+        return _report_exception(InputError(str(exc)), _INPUT_RULES)
     except InputError as exc:
         return _report_exception(exc, _INPUT_RULES)
 
@@ -508,9 +529,10 @@ def _cmd_prepare(args: argparse.Namespace) -> int:
             overwrite=overwrite,
             entities_config_path=entities_config_path,
             signing_profile_dir=args.signing_profile,
+            document_format=document_format,
         )
     except Exception as exc:  # noqa: BLE001
-        return _report_exception(exc, _CONFIG_RULES + _KEYSTORE_RULES)
+        return _report_exception(exc, _INPUT_RULES + _CONFIG_RULES + _KEYSTORE_RULES)
 
     if result.status == ProcessingStatus.OK:
         print(
@@ -532,15 +554,25 @@ def _cmd_prepare(args: argparse.Namespace) -> int:
         return 3
 
 
+def _signed_json_response_mode(
+    route_path: Path, profile_dir: Path | None, legacy_unsigned: bool
+) -> bool:
+    if legacy_unsigned:
+        return False
+    try:
+        keys = signing_profile(profile_dir, route_path.parent)
+        route = read_signed_route(keys, route_path)
+    except (ConfigurationError, SigningRegistryError):
+        return False
+    format_version: object = route["format_version"]
+    return format_version == SIGNED_JSON_ROUTE_VERSION
+
+
 def _cmd_restore(args: argparse.Namespace) -> int:
     """Обработка команды restore."""
     from privacy_gateway.restore import RestoreError, restore_text, write_restored
 
-    try:
-        input_text = read_input(args.file)
-    except InputError as exc:
-        return _report_exception(exc, _LLM_INPUT_RULES)
-
+    json_file = Path(args.file).suffix.lower() == ".json"
     route_path = Path(args.route)
     manifest_override = Path(args.manifest) if args.manifest else None
     strict = not args.lenient
@@ -548,6 +580,7 @@ def _cmd_restore(args: argparse.Namespace) -> int:
     # Порядок правил повторяет прежнюю лестницу except: строгий отказ по
     # токенам (5) проверяется раньше общей ошибки восстановления (3).
     restore_rules: tuple[_ExceptionRule, ...] = (
+        *_LLM_INPUT_RULES,
         *_CONFIG_RULES,
         *_KEYSTORE_RULES,
         _ExceptionRule(
@@ -569,6 +602,22 @@ def _cmd_restore(args: argparse.Namespace) -> int:
     )
 
     try:
+        input_text = read_json_input(args.file) if json_file else read_input(args.file)
+    except (DocumentError, InputError) as exc:
+        # The suffix only selects a reader. Classify failures as JSON restore
+        # errors only if the signature and route establish structured mode.
+        if _signed_json_response_mode(
+            route_path, args.signing_profile, args.legacy_unsigned
+        ):
+            return _report_exception(
+                RestoreError("Could not read the JSON response."), restore_rules
+            )
+        error = (
+            exc if isinstance(exc, InputError) else InputError("Invalid input data.")
+        )
+        return _report_exception(error, _LLM_INPUT_RULES)
+
+    try:
         result = restore_text(
             llm_response=input_text.text,
             route_path=route_path,
@@ -577,6 +626,7 @@ def _cmd_restore(args: argparse.Namespace) -> int:
             signing_profile_dir=args.signing_profile,
             legacy_unsigned=args.legacy_unsigned,
             response_had_bom=input_text.encoding == "utf-8-sig",
+            response_requires_json=json_file,
         )
     except Exception as exc:  # noqa: BLE001
         return _report_exception(exc, restore_rules)
@@ -767,6 +817,7 @@ _METAVAR_TYPES: dict[str, str] = {
     "ROUTING_YAML": "path",
     "ENTITIES_CONFIG": "path",
     "ENC": "string",
+    "FORMAT": "string",
 }
 
 _CLI_LEVEL_MACHINE_ERROR_CODES: tuple[str, ...] = (

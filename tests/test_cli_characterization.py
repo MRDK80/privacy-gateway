@@ -423,6 +423,7 @@ def test_restore_manifest_override_is_passed_through(
         signing_profile_dir=signing_profile,
         legacy_unsigned=False,
         response_had_bom=False,
+        response_requires_json=False,
     )
 
 

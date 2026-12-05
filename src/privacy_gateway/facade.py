@@ -21,6 +21,7 @@ import shutil
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Literal
 
 from privacy_gateway import context_trust as _trust
 from privacy_gateway import keystore as _keystore
@@ -36,7 +37,9 @@ from privacy_gateway.exceptions import (
     RestoreError,
     StrictTokenError,
 )
+from privacy_gateway.json_document import DocumentError, parse_document
 from privacy_gateway.models import ConfigurationError as _InternalConfigurationError
+from privacy_gateway.models import InputError as _InternalInputError
 from privacy_gateway.models import ProcessingStatus as _ProcessingStatus
 from privacy_gateway.models import RestoreStrictError as _InternalStrictError
 from privacy_gateway.signing_keys import SigningRegistryError
@@ -260,12 +263,14 @@ class PrivacyGateway:
         text: str,
         *,
         correlation_id: str | None = None,
+        input_format: Literal["text", "json"] = "text",
     ) -> PreparedPayload:
         """Prepare text for external processing.
 
         Args:
             text: Consumer input text.
             correlation_id: Optional non-sensitive identifier returned to the caller.
+            input_format: Explicit document format. JSON requires one JSON value.
 
         Returns:
             PreparedPayload with protected text and an opaque local context.
@@ -276,6 +281,13 @@ class PrivacyGateway:
             DetectionError: Fail-closed preparation; no protected payload is returned.
                 Failure cleanup follows the documented artifact-cleanup guarantees.
         """
+        if input_format not in ("text", "json"):
+            raise ConfigurationError("Unsupported input format.")
+        if input_format == "json":
+            try:
+                parse_document(text)
+            except DocumentError as exc:
+                raise DetectionError("Invalid JSON input.") from exc
         routing_cfg = self._load_routing()
         handle = secrets.token_hex(16)
         workspace = self._create_workspace(handle)
@@ -298,6 +310,7 @@ class PrivacyGateway:
                 overwrite=False,
                 signing_profile_dir=self._config.signing_profile_dir,
                 entities_config_path=self._config.entities_config_path,
+                document_format=input_format,
             )
         except SigningRegistryError as exc:
             self._remove_workspace(workspace)
@@ -305,6 +318,9 @@ class PrivacyGateway:
         except _keystore.KeystoreError as exc:
             self._remove_workspace(workspace)
             raise KeyStoreError("Key is unavailable.") from exc
+        except _InternalInputError as exc:
+            self._remove_workspace(workspace)
+            raise DetectionError("Invalid JSON input.") from exc
         except _InternalConfigurationError as exc:
             self._remove_workspace(workspace)
             raise ConfigurationError(

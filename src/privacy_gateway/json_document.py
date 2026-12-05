@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from io import StringIO
 from typing import TypeAlias
 
@@ -21,7 +21,7 @@ class DocumentError(ValueError):
 
 @dataclass(frozen=True)
 class JsonNumber:
-    lexeme: str
+    lexeme: str = field(repr=False)
 
 
 JsonValue: TypeAlias = (

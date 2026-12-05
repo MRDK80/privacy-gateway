@@ -65,6 +65,7 @@ from privacy_gateway.manifest import decode_manifest
 from privacy_gateway.models import (
     ConfigurationError,
     EntityType,
+    InputError,
     ManifestEntry,
     RestoreStrictError,
 )
@@ -79,7 +80,7 @@ _VALID_TOKEN_RE = re.compile(r"^[A-Z][A-Z0-9]*_[1-9][0-9]*$")
 class RestoreResult:
     """Результат восстановления — только счётчики и токены, без значений."""
 
-    restored_text: str | None = None
+    restored_text: str | None = field(default=None, repr=False)
     tokens_expected: set[str] = field(default_factory=set)
     tokens_found: set[str] = field(default_factory=set)
     tokens_missing: set[str] = field(default_factory=set)
@@ -189,6 +190,25 @@ def _substitute(
     return result
 
 
+def _json_token_candidates(text: str) -> Iterator[tuple[int, int, str]]:
+    """Yield bracket candidates without treating an inner span as a token."""
+    start = depth = 0
+    for index, character in enumerate(text):
+        if character == "[":
+            if depth == 0:
+                start = index
+            depth += 1
+        elif character == "]":
+            if depth == 0:
+                yield index, index + 1, "]"
+                continue
+            depth -= 1
+            if depth == 0:
+                yield start, index + 1, text[start + 1:index]
+    if depth:
+        yield start, len(text), text[start:]
+
+
 def _restore_json_response(
     response: str, values: dict[str, str], result: RestoreResult
 ) -> RestoreResult:
@@ -198,14 +218,13 @@ def _restore_json_response(
 
     def substituted_parts(text: str) -> Iterator[str]:
         previous = 0
-        for match in _TOKEN_CANDIDATE_RE.finditer(text):
-            token = match.group(1)
+        for start, end, token in _json_token_candidates(text):
             valid = _VALID_TOKEN_RE.fullmatch(token) is not None
             if valid and token in values:
                 counts[token] += 1
-                yield text[previous:match.start()]
+                yield text[previous:start]
                 yield values[token]
-                previous = match.end()
+                previous = end
             elif result.strict:
                 raise RestoreStrictError(
                     "Strict mode: unacceptable token in a JSON value."
@@ -218,7 +237,10 @@ def _restore_json_response(
 
     try:
         document = parse_document(response)
-        if any(_TOKEN_CANDIDATE_RE.search(name) for name in member_names(document)):
+        if any(
+            next(_json_token_candidates(name), None) is not None
+            for name in member_names(document)
+        ):
             raise RestoreStrictError("Token candidate in a JSON member name.")
         result.restored_text = serialize_document(document, substituted_parts)
     except DocumentError as exc:
@@ -262,6 +284,7 @@ def restore_text(
     signing_profile_dir: Path | None = None,
     legacy_unsigned: bool = False,
     response_had_bom: bool = False,
+    response_requires_json: bool = False,
 ) -> RestoreResult:
     """Восстановить исходный текст, подставив значения токенов.
 
@@ -305,6 +328,8 @@ def restore_text(
         )
 
     route_version = route_data["format_version"]
+    if response_requires_json and route_version != SIGNED_JSON_ROUTE_VERSION:
+        raise InputError("A JSON response file requires a signed JSON route.")
     if route_version == SIGNED_JSON_ROUTE_VERSION and response_had_bom:
         raise RestoreError("JSON response must not start with a byte order mark.")
 

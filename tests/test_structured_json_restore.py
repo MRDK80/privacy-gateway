@@ -69,6 +69,7 @@ def test_restore_values_once_without_altering_json_types(
         signing_profile_dir=signing_profile,
     )
     assert result.restored_text is not None
+    assert "Папка" not in repr(result)
     assert "9007199254740993.25" in result.restored_text
     restored = json.loads(result.restored_text, parse_float=str)
     assert restored == {
@@ -169,3 +170,42 @@ def test_json_route_is_not_accepted_as_legacy_unsigned(
         restore_text(
             "null", route, signing_profile_dir=signing_profile, legacy_unsigned=True,
         )
+
+
+@pytest.mark.parametrize("candidate", ["[[EMAIL_1]]", "[EMAIL_1", "EMAIL_1]"])
+def test_malformed_json_tokens_never_substitute_a_partial_span(
+    route: Path, signing_profile: Path, candidate: str
+) -> None:
+    response = json.dumps({"reply": candidate})
+    with pytest.raises(RestoreStrictError, match="JSON"):
+        restore_text(response, route, signing_profile_dir=signing_profile)
+
+    restored = restore_text(
+        response, route, strict=False, signing_profile_dir=signing_profile,
+    )
+    assert restored.restored_text is not None
+    assert json.loads(restored.restored_text) == {"reply": candidate}
+    assert restored.tokens_found_count == 0
+    assert restored.tokens_malformed_count == 1
+    assert all(candidate not in warning for warning in restored.warnings)
+
+
+@pytest.mark.parametrize("suffix", [".txt", ".json"])
+@pytest.mark.parametrize("contents", [b'"\xff"', b" " * 524_289])
+def test_cli_read_limits_use_authenticated_json_error_category(
+    route: Path,
+    signing_profile: Path,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    suffix: str,
+    contents: bytes,
+) -> None:
+    response = tmp_path / f"response{suffix}"
+    response.write_bytes(contents)
+    output = tmp_path / "restored.json"
+    assert run_cli(
+        "--json", "restore", str(response), "--route", str(route),
+        "--out", str(output), "--signing-profile", str(signing_profile),
+    ) == 3
+    assert json.loads(capsys.readouterr().out)["error"]["code"] == "restore_error"
+    assert not output.exists()
