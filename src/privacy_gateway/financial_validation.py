@@ -108,7 +108,7 @@ def _scan(text: str) -> Iterator[_Field]:
     block = 0
     for line_number, raw in enumerate(text.splitlines(keepends=True)):
         line = raw.rstrip("\r\n")
-        if not line.strip() or _NEW_BLOCK.match(line.lstrip(" #|\t")):
+        if not line.strip() or _NEW_BLOCK.match(line.lstrip(" #|\t-*•")):
             block += 1
         labels = [match for match in _MARKERS.finditer(line) if match["label"]]
         for ordinal, match in enumerate(labels):
@@ -225,14 +225,17 @@ class FinancialValidation:
         """Check source-bound tokens in their actual output fields."""
         if self.has_reserved_token or any(not item.parts for item in self.fields):
             return False
-        if not self.fields:
-            return True
-        output = {field.key: field for field in _scan(text)}
         tokens = {
             (record.entity_type, record.source_span): record.token
             for record in records
             if record.entity_type in FINANCIAL_TYPES
         }
+        expected = {part for item in self.fields for part in item.parts}
+        if tokens.keys() != expected:
+            return False
+        if not expected:
+            return True
+        output = {field.key: field for field in _scan(text)}
         for item in self.fields:
             field = output.get(item.key)
             if field is None:

@@ -173,6 +173,28 @@ def test_disabled_and_cross_block_generic_fields(
     assert result.prompt_path.read_text(encoding="utf-8") == source
 
 
+@pytest.mark.parametrize(
+    "source",
+    [
+        "Bank country: RU\nБанковские реквизиты:\n"
+        "Settlement account: 40702101100000123456\n",
+        "Tax jurisdiction: RU\n- Buyer: Buyer A\nTax ID: 0173123456\n",
+    ],
+)
+def test_new_section_does_not_inherit_country(
+    source: str, config: Path, signing_profile: Path, fernet_key: bytes
+) -> None:
+    config.write_text(
+        "financial_identifiers: true\nenabled_regex_types: [EMAIL]\n",
+        encoding="utf-8",
+    )
+    assert detect_entities(source, load_config(config)) == []
+    result = prepare(source, config, signing_profile, fernet_key)
+    assert result.status == ProcessingStatus.OK
+    assert result.prompt_path
+    assert result.prompt_path.read_text(encoding="utf-8") == source
+
+
 def test_routing_block_cannot_be_hidden_by_financial_overlap(
     config: Path, signing_profile: Path, fernet_key: bytes
 ) -> None:

@@ -66,10 +66,11 @@ _FIELD = re.compile(
     re.IGNORECASE,
 )
 _HEADER = re.compile(
-    r"^[ \t|]*(?:#{1,6}[ \t]+)?(?:bank(?: details)?|payment(?: details)?|"
+    r"^[ \t|]*(?:(?:#{1,6}|[-*•])[ \t]+)?"
+    r"(?:bank(?: details)?|payment(?: details)?|"
     r"(?:payer|payee|beneficiary) bank|buyer|seller|payer|"
     r"payee|beneficiary|supplier|customer|банк(?: плательщика| получателя)?|"
-    r"платёжные реквизиты|платежные реквизиты|реквизиты|покупатель|"
+    r"банковские реквизиты|плат[её]жные реквизиты|реквизиты|покупатель|"
     r"продавец|плательщик|получатель|поставщик|заказчик)(?:\s*[:=]|\s*$)",
     re.IGNORECASE,
 )
