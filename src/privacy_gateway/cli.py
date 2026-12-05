@@ -576,6 +576,7 @@ def _cmd_restore(args: argparse.Namespace) -> int:
             strict=strict,
             signing_profile_dir=args.signing_profile,
             legacy_unsigned=args.legacy_unsigned,
+            response_had_bom=input_text.encoding == "utf-8-sig",
         )
     except Exception as exc:  # noqa: BLE001
         return _report_exception(exc, restore_rules)
@@ -596,13 +597,13 @@ def _cmd_restore(args: argparse.Namespace) -> int:
         )
     if result.tokens_unknown_count:
         report_lines.append(
-            f"  Unknown tokens: {result.tokens_unknown_count} "
-            f"({sorted(result.tokens_unknown)})"
+            f"  Unknown tokens: {result.tokens_unknown_count}"
+            + (f" ({sorted(result.tokens_unknown)})" if result.tokens_unknown else "")
         )
     if result.tokens_malformed_count:
         report_lines.append(
-            f"  Malformed candidates: {result.tokens_malformed_count} "
-            f"({result.tokens_malformed})"
+            f"  Malformed candidates: {result.tokens_malformed_count}"
+            + (f" ({result.tokens_malformed})" if result.tokens_malformed else "")
         )
     if result.tokens_duplicated:
         report_lines.append(
