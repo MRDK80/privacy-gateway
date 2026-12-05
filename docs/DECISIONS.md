@@ -1524,3 +1524,9 @@ and the owner's decision to decline the fine-tuned candidate for #428.
 
 [ADR-449](ADR-449-wikineural-decision.md) records the owner decision to decline
 WikiNEuRal and the diagnostic quality, resource and license findings.
+
+## ADR-438. Structured JSON preparation and restoration
+
+[ADR-438](ADR-438-structured-json.md) defines opt-in JSON processing, the
+signed route binding, type-preserving protection and semantic restoration.
+Implementation is tracked in [#439](https://github.com/MRDK80/privacy-gateway/issues/439).
