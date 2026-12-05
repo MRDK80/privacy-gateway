@@ -50,6 +50,7 @@ from privacy_gateway.artifact_signing import (
     signing_profile,
 )
 from privacy_gateway.crypto import DecryptionError, decrypt_multi
+from privacy_gateway.financial import FINANCIAL_TYPES
 from privacy_gateway.keystore import KeyNotFoundError, KeystoreError, get_all_keys
 from privacy_gateway.manifest import decode_manifest
 from privacy_gateway.models import (
@@ -256,7 +257,16 @@ def restore_text(
     except (ValueError, KeyError, TypeError, RecursionError):
         raise ArtifactIntegrityError("Invalid manifest record.") from None
     has_location = False
+    financial_prefixes = frozenset(kind.value for kind in FINANCIAL_TYPES)
     for entry in entries:
+        token_type = entry.token.removeprefix("[").partition("_")[0]
+        if entry.entity_type in FINANCIAL_TYPES or token_type in financial_prefixes:
+            if (
+                route_data["format_version"] != SIGNED_ROUTE_VERSION
+                or token_type != entry.entity_type.value
+                or not re.fullmatch(r"\[[A-Z]+_[1-9][0-9]*\]", entry.token)
+            ):
+                raise ArtifactIntegrityError("Invalid financial token in manifest.")
         is_location = entry.entity_type == EntityType.LOC
         has_location_token = entry.token.strip("[]").startswith("LOC_")
         if is_location or has_location_token:

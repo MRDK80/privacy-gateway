@@ -21,5 +21,17 @@ rules:
     - DEPARTMENT
     - ROLE
     - ENVIRONMENT
+    - RUINN
+    - RUKPP
+    - RUBIK
+    - RUACCOUNT
+    - RUCORR
+    - USEIN
+    - USABA
+    - USACCOUNT
+    - UKSORT
+    - UKACCOUNT
+    - IBAN
+    - SWIFTBIC
 
   block_unconditionally: []
