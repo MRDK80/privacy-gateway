@@ -15,6 +15,8 @@ from privacy_gateway.keystore import KeyExistsError, KeyNotFoundError, KeystoreE
 from privacy_gateway.models import (
     ConfigurationError,
     InputError,
+    InputSource,
+    InputText,
     ProcessingStatus,
     RestoreStrictError,
 )
@@ -150,7 +152,7 @@ def test_restore_success_is_metadata_only(
     with (
         patch(
             "privacy_gateway.cli.read_input",
-            return_value=SimpleNamespace(text="safe"),
+            return_value=InputText("safe", InputSource.FILE, "utf-8"),
         ),
         patch("privacy_gateway.restore.restore_text", return_value=result),
         patch("privacy_gateway.restore.write_restored") as write_mock,
@@ -173,7 +175,7 @@ def test_restore_error_code_is_structured_and_safe(
     with (
         patch(
             "privacy_gateway.cli.read_input",
-            return_value=SimpleNamespace(text=_SECRET),
+            return_value=InputText(_SECRET, InputSource.FILE, "utf-8"),
         ),
         patch(
             "privacy_gateway.restore.restore_text",
@@ -199,7 +201,7 @@ def test_restore_strict_error_is_safe(
     with (
         patch(
             "privacy_gateway.cli.read_input",
-            return_value=SimpleNamespace(text=_SECRET),
+            return_value=InputText(_SECRET, InputSource.FILE, "utf-8"),
         ),
         patch(
             "privacy_gateway.restore.restore_text",
@@ -225,7 +227,7 @@ def test_restore_write_error_is_safe(
     with (
         patch(
             "privacy_gateway.cli.read_input",
-            return_value=SimpleNamespace(text="safe"),
+            return_value=InputText("safe", InputSource.FILE, "utf-8"),
         ),
         patch(
             "privacy_gateway.restore.restore_text",

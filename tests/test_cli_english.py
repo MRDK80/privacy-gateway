@@ -42,7 +42,19 @@ def test_catalog_machine_fields_preserve_pretranslation_baseline(
     assert run_cli("--describe") == 0
     actual = json.loads(capsys.readouterr().out)
     baseline = json.loads((FIXTURES / "machine_catalog.json").read_text("utf-8"))
-    assert _machine_only(actual) == baseline
+    machine = _machine_only(actual)
+    prepare = next(
+        command for command in machine["commands"] if command["id"] == "prepare"
+    )
+    # ADR-438 adds this selector without changing the historical catalog fields.
+    selector = next(
+        argument for argument in prepare["arguments"]
+        if argument["option_strings"] == ["--input-format"]
+    )
+    assert selector["choices"] == ["json", "text"]
+    assert selector["default"] is None
+    prepare["arguments"].remove(selector)
+    assert machine == baseline
     assert not re.search("[А-Яа-яЁё]", json.dumps(actual, ensure_ascii=False))
 
 

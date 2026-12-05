@@ -39,10 +39,13 @@ import json
 import os
 import re
 import tempfile
+from collections import Counter
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from privacy_gateway.artifact_signing import (
+    SIGNED_JSON_ROUTE_VERSION,
     SIGNED_ROUTE_VERSION,
     ArtifactIntegrityError,
     read_signed_manifest,
@@ -51,11 +54,18 @@ from privacy_gateway.artifact_signing import (
 )
 from privacy_gateway.crypto import DecryptionError, decrypt_multi
 from privacy_gateway.financial import FINANCIAL_TYPES
+from privacy_gateway.json_document import (
+    DocumentError,
+    member_names,
+    parse_document,
+    serialize_document,
+)
 from privacy_gateway.keystore import KeyNotFoundError, KeystoreError, get_all_keys
 from privacy_gateway.manifest import decode_manifest
 from privacy_gateway.models import (
     ConfigurationError,
     EntityType,
+    InputError,
     ManifestEntry,
     RestoreStrictError,
 )
@@ -70,7 +80,7 @@ _VALID_TOKEN_RE = re.compile(r"^[A-Z][A-Z0-9]*_[1-9][0-9]*$")
 class RestoreResult:
     """Результат восстановления — только счётчики и токены, без значений."""
 
-    restored_text: str | None = None
+    restored_text: str | None = field(default=None, repr=False)
     tokens_expected: set[str] = field(default_factory=set)
     tokens_found: set[str] = field(default_factory=set)
     tokens_missing: set[str] = field(default_factory=set)
@@ -79,6 +89,7 @@ class RestoreResult:
     tokens_duplicated: set[str] = field(default_factory=set)
     warnings: list[str] = field(default_factory=list)
     strict: bool = True
+    _json_anomaly_counts: tuple[int, int] | None = field(default=None, repr=False)
 
     @property
     def tokens_expected_count(self) -> int:
@@ -94,10 +105,14 @@ class RestoreResult:
 
     @property
     def tokens_unknown_count(self) -> int:
+        if self._json_anomaly_counts is not None:
+            return self._json_anomaly_counts[0]
         return len(self.tokens_unknown)
 
     @property
     def tokens_malformed_count(self) -> int:
+        if self._json_anomaly_counts is not None:
+            return self._json_anomaly_counts[1]
         return len(self.tokens_malformed)
 
 
@@ -175,6 +190,75 @@ def _substitute(
     return result
 
 
+def _json_token_candidates(text: str) -> Iterator[tuple[int, int, str]]:
+    """Yield bracket candidates without treating an inner span as a token."""
+    start = depth = 0
+    for index, character in enumerate(text):
+        if character == "[":
+            if depth == 0:
+                start = index
+            depth += 1
+        elif character == "]":
+            if depth == 0:
+                yield index, index + 1, "]"
+                continue
+            depth -= 1
+            if depth == 0:
+                yield start, index + 1, text[start + 1:index]
+    if depth:
+        yield start, len(text), text[start:]
+
+
+def _restore_json_response(
+    response: str, values: dict[str, str], result: RestoreResult
+) -> RestoreResult:
+    counts: Counter[str] = Counter()
+    unknown: set[str] = set()
+    malformed: set[str] = set()
+
+    def substituted_parts(text: str) -> Iterator[str]:
+        previous = 0
+        for start, end, token in _json_token_candidates(text):
+            valid = _VALID_TOKEN_RE.fullmatch(token) is not None
+            if valid and token in values:
+                counts[token] += 1
+                yield text[previous:start]
+                yield values[token]
+                previous = end
+            elif result.strict:
+                raise RestoreStrictError(
+                    "Strict mode: unacceptable token in a JSON value."
+                )
+            elif valid:
+                unknown.add(token)
+            else:
+                malformed.add(token)
+        yield text[previous:]
+
+    try:
+        document = parse_document(response)
+        if any(
+            next(_json_token_candidates(name), None) is not None
+            for name in member_names(document)
+        ):
+            raise RestoreStrictError("Token candidate in a JSON member name.")
+        result.restored_text = serialize_document(document, substituted_parts)
+    except DocumentError as exc:
+        raise RestoreError(str(exc)) from None
+
+    result.tokens_found = set(counts)
+    result.tokens_missing = result.tokens_expected - result.tokens_found
+    result.tokens_duplicated = {token for token, count in counts.items() if count > 1}
+    result._json_anomaly_counts = len(unknown), len(malformed)
+    for token in sorted(result.tokens_missing):
+        result.warnings.append(f"Token missing from LLM response: {token}")
+    if unknown:
+        result.warnings.append("Unknown tokens left unchanged in JSON values.")
+    if malformed:
+        result.warnings.append("Malformed candidates left unchanged in JSON values.")
+    return result
+
+
 def _load_manifest_multi_key(
     manifest_snapshot: bytes,
     keys: list[bytes],
@@ -199,6 +283,8 @@ def restore_text(
     *,
     signing_profile_dir: Path | None = None,
     legacy_unsigned: bool = False,
+    response_had_bom: bool = False,
+    response_requires_json: bool = False,
 ) -> RestoreResult:
     """Восстановить исходный текст, подставив значения токенов.
 
@@ -241,6 +327,12 @@ def restore_text(
             manifest_path, route_data.get("manifest_sha256")
         )
 
+    route_version = route_data["format_version"]
+    if response_requires_json and route_version != SIGNED_JSON_ROUTE_VERSION:
+        raise InputError("A JSON response file requires a signed JSON route.")
+    if route_version == SIGNED_JSON_ROUTE_VERSION and response_had_bom:
+        raise RestoreError("JSON response must not start with a byte order mark.")
+
     # --- 4. Получить все ключи, загрузить манифест через MultiFernet (ADR-23) ---
     try:
         keys = get_all_keys()
@@ -250,8 +342,9 @@ def restore_text(
         raise KeystoreError("Fernet keyring is unavailable.") from None
 
     # Перебираем все ключи до первого успешного (ADR-23).
-    loc_required = route_data["format_version"] == LOC_ROUTE_FORMAT_VERSION
-    loc_allowed = loc_required or route_data["format_version"] == SIGNED_ROUTE_VERSION
+    signed_route = route_version in (SIGNED_ROUTE_VERSION, SIGNED_JSON_ROUTE_VERSION)
+    loc_required = route_version == LOC_ROUTE_FORMAT_VERSION
+    loc_allowed = loc_required or signed_route
     try:
         entries = _load_manifest_multi_key(manifest_snapshot, keys)
     except (ValueError, KeyError, TypeError, RecursionError):
@@ -262,7 +355,7 @@ def restore_text(
         token_type = entry.token.removeprefix("[").partition("_")[0]
         if entry.entity_type in FINANCIAL_TYPES or token_type in financial_prefixes:
             if (
-                route_data["format_version"] != SIGNED_ROUTE_VERSION
+                not signed_route
                 or token_type != entry.entity_type.value
                 or not re.fullmatch(r"\[[A-Z]+_[1-9][0-9]*\]", entry.token)
             ):
@@ -289,6 +382,8 @@ def restore_text(
 
     manifest_tokens = set(value_map.keys())
     result.tokens_expected = set(manifest_tokens)
+    if route_version == SIGNED_JSON_ROUTE_VERSION:
+        return _restore_json_response(llm_response, value_map, result)
 
     # --- 5. Классифицировать токены и применить подстановку ---
     known, unknown, malformed = _classify_candidates(llm_response, manifest_tokens)

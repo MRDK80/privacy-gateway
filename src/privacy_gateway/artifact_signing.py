@@ -16,6 +16,7 @@ from privacy_gateway.signing_keys import (
 )
 
 SIGNED_ROUTE_VERSION = "2.0"
+SIGNED_JSON_ROUTE_VERSION = "2.1"
 _HEADER_PREFIX = b"PGWS\x01"
 _DOMAIN = b"PrivacyGateway/route-manifest-signature\x00"
 _KEY_ID_SIZE = 32
@@ -73,9 +74,13 @@ def read_signed_route(keys: SigningKeys, route_path: Path) -> dict[str, Any]:
         kid = sidecar[len(_HEADER_PREFIX):_HEADER_SIZE]
         keys.verify(kid, _message(kid, route), sidecar[_HEADER_SIZE:])
         data = json.loads(route.decode("utf-8"), object_pairs_hook=_unique_fields)
-        if (
-            not isinstance(data, dict)
-            or data.get("format_version") != SIGNED_ROUTE_VERSION
+        if not isinstance(data, dict):
+            raise ValueError
+        version = data.get("format_version")
+        if version not in (SIGNED_ROUTE_VERSION, SIGNED_JSON_ROUTE_VERSION):
+            raise ValueError
+        if (version == SIGNED_JSON_ROUTE_VERSION) != (
+            data.get("document_format") == "json"
         ):
             raise ValueError
         if data.get("status") != "OK" or not isinstance(data.get("manifest_path"), str):

@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Iterator
-from dataclasses import dataclass
+from collections.abc import Iterator, Sequence
+from dataclasses import dataclass, field
 from itertools import groupby
 
 from privacy_gateway.financial import FINANCIAL_TYPES
@@ -193,10 +193,9 @@ def _uk_bank_cue(value: str) -> str | None:
     return None
 
 
-def _span_parts(text: str, field: _Field, count: int) -> tuple[tuple[int, int], ...]:
+def _span_parts(value: str, field: _Field, count: int) -> tuple[tuple[int, int], ...]:
     if count == 1:
         return ((field.start, field.end),)
-    value = text[field.start : field.end]
     if value.count("/") != 1:
         return ()
     left, right = value.split("/")
@@ -242,52 +241,66 @@ def _required_type(
     return None
 
 
-def _requirements(text: str) -> Iterator[_RequiredField]:
-    for _, group in groupby(_scan(text), key=lambda field: field.block):
-        fields = list(group)
-        tax = set()
-        bank = set()
-        aba: set[str] = set()
-        sorts: set[str] = set()
-        has_russian_bik = False
-        for field in fields:
-            value = text[field.start : field.end]
-            if field.label in _TAX_COUNTRY:
-                tax.add(_country(value))
-            elif field.label in _BANK_COUNTRY:
-                bank.add(_country(value))
-            elif (
-                field.label in _BANK_LABELS
-                and _BANK_LABELS[field.label] == EntityType.RUBIK
+def _group_requirements(
+    fields: Sequence[tuple[_Field, str]], *, structured: bool = False
+) -> Iterator[_RequiredField]:
+    tax: set[str] = set()
+    bank: set[str] = set()
+    aba: set[str] = set()
+    sorts: set[str] = set()
+    has_russian_bik = False
+    for member, value in fields:
+        if member.label in _TAX_COUNTRY:
+            tax.add(_country(value))
+        elif member.label in _BANK_COUNTRY:
+            bank.add(_country(value))
+        elif (
+            member.label in _BANK_LABELS
+            and _BANK_LABELS[member.label] == EntityType.RUBIK
+        ):
+            if re.fullmatch(r"[012][0-9]{8}", value) and value[1:].strip("0"):
+                has_russian_bik = True
+        elif member.label in _ABA_LABELS and _us_bank_cue(value):
+            aba.add(value)
+        elif member.label in _SORT_LABELS:
+            if (compact_sort := _uk_bank_cue(value)) is not None:
+                sorts.add(compact_sort)
+    ambiguous: set[str] = set()
+    for country, values in (("us", aba), ("gb", sorts)):
+        if len(values) > 1 and country not in bank:
+            ambiguous.add(country)
+        if values:
+            bank.add(country)
+    if has_russian_bik:
+        bank.add("ru")
+    for member, value in fields:
+        types = _required_type(member.label, value, tax, bank, ambiguous)
+        if types is None:
+            # JSON has exact member labels. An explicit but unsupported sibling
+            # context cannot authorize export of a recognized generic field.
+            if structured and (
+                (member.label == "tax id" and tax)
+                or (
+                    member.label in _CONTEXTUAL_BANK.keys()
+                    | {"account number", "routing number"}
+                    and bank
+                )
             ):
-                if re.fullmatch(r"[012][0-9]{8}", value) and value[1:].strip("0"):
-                    has_russian_bik = True
-            elif field.label in _ABA_LABELS and _us_bank_cue(value):
-                aba.add(value)
-            elif field.label in _SORT_LABELS:
-                if (compact_sort := _uk_bank_cue(value)) is not None:
-                    sorts.add(compact_sort)
-        ambiguous = set()
-        for country, values in (("us", aba), ("gb", sorts)):
-            if len(values) > 1 and country not in bank:
-                ambiguous.add(country)
-            if values:
-                bank.add(country)
-        if has_russian_bik:
-            bank.add("ru")
-        for field in fields:
-            types = _required_type(
-                field.label, text[field.start : field.end], tax, bank, ambiguous
-            )
-            if types is None:
-                continue
-            spans = _span_parts(text, field, len(types)) if types else ()
-            parts = (
-                tuple(zip(types, spans, strict=True))
-                if len(types) == len(spans)
-                else ()
-            )
-            yield _RequiredField(field.key, parts)
+                yield _RequiredField(member.key, ())
+            continue
+        spans = _span_parts(value, member, len(types)) if types else ()
+        parts = (
+            tuple(zip(types, spans, strict=True))
+            if len(types) == len(spans)
+            else ()
+        )
+        yield _RequiredField(member.key, parts)
+
+
+def _requirements(text: str) -> Iterator[_RequiredField]:
+    for _, group in groupby(_scan(text), key=lambda member: member.block):
+        fields = [(member, text[member.start : member.end]) for member in group]
+        yield from _group_requirements(fields)
 
 
 @dataclass(frozen=True)
@@ -321,10 +334,101 @@ class FinancialValidation:
             field = output.get(item.key)
             if field is None:
                 return False
-            spans = _span_parts(text, field, len(item.parts))
+            spans = _span_parts(text[field.start : field.end], field, len(item.parts))
             if len(spans) != len(item.parts):
                 return False
             for part, (start, end) in zip(item.parts, spans, strict=True):
                 if tokens.get(part) != text[start:end]:
+                    return False
+        return True
+
+
+
+def _member_bounds(value: str) -> tuple[int, int]:
+    body = value.lstrip(_HORIZONTAL)
+    if body.startswith(("№", "#")):
+        body = body[1:].lstrip(_HORIZONTAL)
+    start = len(value) - len(body)
+    body = body.rstrip(_HORIZONTAL + ",.")
+    end = start + len(body)
+    if len(body) >= 2 and body[0] + body[-1] in _VALUE_WRAPPERS:
+        inner = body[1:-1]
+        start += 1 + len(inner) - len(inner.lstrip(_HORIZONTAL))
+        end -= 1 + len(inner) - len(inner.rstrip(_HORIZONTAL))
+    return start, max(start, end)
+
+
+@dataclass(frozen=True)
+class JsonFinancialValidation:
+    """Independent source requirements for one JSON object."""
+
+    fields: dict[str, _RequiredField] = field(repr=False)
+    rejects_input: bool
+
+    @classmethod
+    def inspect(cls, members: dict[str, str | None]) -> JsonFinancialValidation:
+        """Establish requirements from original object members and sibling cues."""
+        names: list[str] = []
+        fields: list[tuple[_Field, str]] = []
+        rejects_input = False
+        for name, value in members.items():
+            label = name.strip(_HORIZONTAL).removesuffix("№").rstrip(_HORIZONTAL)
+            label = label.casefold()
+            if label not in _LABEL_WORDS:
+                continue
+            scalar = value if value is not None else ""
+            start, end = _member_bounds(scalar)
+            source = scalar[start:end]
+            if label in _TAX_COUNTRY | _BANK_COUNTRY and not source:
+                rejects_input = True
+            member = _Field(0, 0, len(names), label, start, end)
+            fields.append((member, source))
+            names.append(name)
+
+        required = {
+            names[item.key[2]]: item
+            for item in _group_requirements(fields, structured=True)
+        }
+        rejects_input |= any(
+            not item.parts or members[name] is None
+            for name, item in required.items()
+        )
+        return cls(required, rejects_input)
+
+    def accepts(
+        self,
+        members: dict[str, str | None],
+        records_by_key: dict[str, list[TokenRecord]],
+    ) -> bool:
+        """Require source-bound financial tokens in their actual output members."""
+        if self.rejects_input:
+            return False
+        for name, item in self.fields.items():
+            value = members.get(name)
+            if value is None:
+                return False
+            records = [
+                record for record in records_by_key.get(name, [])
+                if record.entity_type in FINANCIAL_TYPES
+            ]
+            tokens = {
+                (record.entity_type, record.source_span): record.token
+                for record in records
+            }
+            if len(records) != len(tokens) or tokens.keys() != set(item.parts):
+                return False
+            start, end = _member_bounds(value)
+            member = _Field(0, 0, 0, "", start, end)
+            spans = _span_parts(value[start:end], member, len(item.parts))
+            if len(spans) != len(item.parts):
+                return False
+            for part, (left, right) in zip(item.parts, spans, strict=True):
+                kind, _ = part
+                token = tokens[part]
+                if (
+                    value[left:right] != token
+                    or not _RESERVED_TOKEN.fullmatch(token)
+                    or not token.startswith(f"[{kind.value}_")
+                ):
                     return False
         return True

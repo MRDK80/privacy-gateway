@@ -35,9 +35,10 @@ import tempfile
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from privacy_gateway.artifact_signing import (
+    SIGNED_JSON_ROUTE_VERSION,
     SIGNED_ROUTE_VERSION,
     sign_route,
     signature_path,
@@ -46,23 +47,29 @@ from privacy_gateway.artifact_signing import (
 from privacy_gateway.detector import (
     DetectorConfig,
     FinancialOverlap,
+    covers_span,
     detect_entities,
     detect_with_model_spans,
     load_config,
+    supplemental_masks,
 )
 from privacy_gateway.financial import FINANCIAL_TYPES
 from privacy_gateway.financial_validation import FinancialValidation
+from privacy_gateway.json_document import DocumentError, JsonValue, parse_document
+from privacy_gateway.json_prepare import (
+    ProtectedContent,
+    ProtectionError,
+    protect_document,
+)
 from privacy_gateway.keystore import (
     get_key as get_key,  # noqa: F401 — top-level import required for patch()
 )
 from privacy_gateway.manifest import build_manifest, serialize_manifest
 from privacy_gateway.models import (
     ConfigurationError,
-    DetectedEntity,
-    DetectionConfidence,
     EntityType,
+    InputError,
     ProcessingStatus,
-    _safe_fingerprint,
 )
 from privacy_gateway.publish import publish_temp
 from privacy_gateway.routing import RoutingConfig
@@ -103,15 +110,6 @@ def _safe_findings_summary(findings: list[Any]) -> list[dict[str, Any]]:
         }
         for f in findings
     ]
-
-
-def _covers(start: int, end: int, entities: list[DetectedEntity]) -> bool:
-    covered = start
-    for item in entities:
-        if covered >= end or item.start > covered:
-            break
-        covered = max(covered, item.end)
-    return covered >= end
 
 
 def _write_atomic(
@@ -169,46 +167,6 @@ def _collision_result(path: Path) -> PipelineResult:
     )
 
 
-def _supplemental_masks(
-    text: str,
-    entities: list[DetectedEntity],
-    proposals: dict[tuple[int, int, str], float],
-) -> list[DetectedEntity]:
-    covered = [(entity.start, entity.end) for entity in entities]
-    masks = []
-    for start, end, label in sorted(
-        proposals, key=lambda span: (-proposals[span], span[0] - span[1], span)
-    ):
-        gaps = []
-        cursor = start
-        for left, right in covered:
-            if right <= cursor:
-                continue
-            if left >= end:
-                break
-            if left > cursor:
-                gaps.append((cursor, left))
-            cursor = max(cursor, right)
-            if cursor >= end:
-                break
-        if cursor < end:
-            gaps.append((cursor, end))
-        for left, right in gaps:
-            masks.append(
-                DetectedEntity(
-                    EntityType(label),
-                    left,
-                    right,
-                    DetectionConfidence.MEDIUM,
-                    "ner",
-                    _safe_fingerprint(text[left:right]),
-                )
-            )
-        if gaps:
-            covered = sorted([*covered, *gaps])
-    return masks
-
-
 def prepare_pipeline(
     text: str,
     source_ref: str,
@@ -219,6 +177,7 @@ def prepare_pipeline(
     entities_config_path: Path | None = None,
     *,
     signing_profile_dir: Path | None = None,
+    document_format: Literal["text", "json"] = "text",
 ) -> PipelineResult:
     """Выполнить полный конвейер подготовки текста.
 
@@ -246,10 +205,17 @@ def prepare_pipeline(
         ConfigurationError: Ошибка конфигурации.
         OSError:            Ошибка записи.
     """
+    parsed: JsonValue = None
+    if document_format == "json":
+        try:
+            parsed = parse_document(text)
+        except DocumentError as exc:
+            raise InputError(str(exc)) from None
+
     keys = signing_profile(signing_profile_dir, out_dir)
 
     # --- Пустой ввод ---
-    if not text.strip():
+    if document_format == "text" and not text.strip():
         return PipelineResult(
             status=ProcessingStatus.BLOCKED,
             message="Input text is empty or contains only whitespace.",
@@ -290,6 +256,76 @@ def prepare_pipeline(
     except ConfigurationError:
         raise
 
+    if document_format == "json":
+        try:
+            content = protect_document(parsed, detector_cfg, routing_cfg)
+        except ProtectionError as exc:
+            return PipelineResult(status=exc.status, message=str(exc))
+        except DocumentError as exc:
+            raise InputError(str(exc)) from None
+    else:
+        text_result = _protect_text(text, detector_cfg, routing_cfg)
+        if isinstance(text_result, PipelineResult):
+            return text_result
+        content = text_result
+
+    token_records = content.records
+    manifest_entries = build_manifest(token_records, content.originals, key)
+    token_counts: dict[str, int] = {}
+    for record in token_records:
+        label = record.entity_type.value
+        token_counts[label] = token_counts.get(label, 0) + 1
+
+    # --- Запись артефактов (только при OK) ---
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    timestamp = datetime.now(tz=UTC).isoformat()
+
+    manifest = serialize_manifest(manifest_entries).encode("utf-8")
+    manifest_sha256 = hashlib.sha256(manifest).hexdigest()
+    token_count = len(token_records)
+    route_data: dict[str, Any] = {
+        "format_version": SIGNED_ROUTE_VERSION,
+        "status": ProcessingStatus.OK.value,
+        "timestamp": timestamp,
+        "source_ref": source_ref,
+        "manifest_path": manifest_path.name,
+        "manifest_sha256": manifest_sha256,
+        "token_count": token_count,
+        "token_counts_by_type": token_counts,
+        "entity_count_detected": content.detected_count,
+        "entity_count_tokenized": len(token_records),
+    }
+    if document_format == "json":
+        route_data["format_version"] = SIGNED_JSON_ROUTE_VERSION
+        route_data["document_format"] = "json"
+    route = json.dumps(route_data, ensure_ascii=False, indent=2).encode("utf-8")
+    sidecar = sign_route(keys, route)
+    # The route remains the completion marker. Publish only the owned snapshots.
+    for path, artifact in (
+        (manifest_path, manifest),
+        (prompt_path, content.text.encode("utf-8")),
+        (signature_path(route_path), sidecar),
+        (route_path, route),
+    ):
+        try:
+            _write_atomic(path, artifact, overwrite=overwrite)
+        except FileExistsError:
+            return _collision_result(path)
+
+    return PipelineResult(
+        status=ProcessingStatus.OK,
+        message="OK: artifacts created.",
+        prompt_path=prompt_path,
+        route_path=route_path,
+        manifest_path=manifest_path,
+        token_count=token_count,
+    )
+
+
+def _protect_text(
+    text: str, detector_cfg: DetectorConfig, routing_cfg: RoutingConfig
+) -> ProtectedContent | PipelineResult:
     # --- Детектор ---
     blocked_types = frozenset(routing_cfg.block_unconditionally)
     allowed_types = frozenset(routing_cfg.tokenize_types)
@@ -381,7 +417,7 @@ def prepare_pipeline(
     entities_to_tokenize = [e for e in entities if e.entity_type.value in allowed_types]
 
     if financial_overlap is not None and any(
-        not _covers(start, end, entities_to_tokenize)
+        not covers_span(start, end, entities_to_tokenize)
         for start, end in financial_overlap.crossing
     ):
         return PipelineResult(
@@ -390,14 +426,14 @@ def prepare_pipeline(
         )
 
     for start, end, _ in sorted(model_spans):
-        if not _covers(start, end, entities_to_tokenize):
+        if not covers_span(start, end, entities_to_tokenize):
             return PipelineResult(
                 status=ProcessingStatus.BLOCKED,
                 message="Routing would leave a local NER detection unprotected.",
             )
 
     masks = (
-        _supplemental_masks(text, entities_to_tokenize, supplemental)
+        supplemental_masks(text, entities_to_tokenize, supplemental)
         if supplemental else []
     )
     strategy = PerDocumentStrategy(frozenset((mask.start, mask.end) for mask in masks))
@@ -466,51 +502,6 @@ def prepare_pipeline(
         else fp_to_value.get(r.fingerprint, "")
         for r in token_records
     ]
-    manifest_entries = build_manifest(token_records, manifest_values, key)
-    token_counts: dict[str, int] = {}
-    for record in token_records:
-        label = record.entity_type.value
-        token_counts[label] = token_counts.get(label, 0) + 1
-
-    # --- Запись артефактов (только при OK) ---
-    out_dir.mkdir(parents=True, exist_ok=True)
-
-    timestamp = datetime.now(tz=UTC).isoformat()
-
-    manifest = serialize_manifest(manifest_entries).encode("utf-8")
-    manifest_sha256 = hashlib.sha256(manifest).hexdigest()
-    token_count = len(token_records)
-    route_data: dict[str, Any] = {
-        "format_version": SIGNED_ROUTE_VERSION,
-        "status": ProcessingStatus.OK.value,
-        "timestamp": timestamp,
-        "source_ref": source_ref,
-        "manifest_path": manifest_path.name,
-        "manifest_sha256": manifest_sha256,
-        "token_count": token_count,
-        "token_counts_by_type": token_counts,
-        "entity_count_detected": len(entities),
-        "entity_count_tokenized": len(token_records),
-    }
-    route = json.dumps(route_data, ensure_ascii=False, indent=2).encode("utf-8")
-    sidecar = sign_route(keys, route)
-    # The route remains the completion marker. Publish only the owned snapshots.
-    for path, content in (
-        (manifest_path, manifest),
-        (prompt_path, tokenized_text.encode("utf-8")),
-        (signature_path(route_path), sidecar),
-        (route_path, route),
-    ):
-        try:
-            _write_atomic(path, content, overwrite=overwrite)
-        except FileExistsError:
-            return _collision_result(path)
-
-    return PipelineResult(
-        status=ProcessingStatus.OK,
-        message="OK: artifacts created.",
-        prompt_path=prompt_path,
-        route_path=route_path,
-        manifest_path=manifest_path,
-        token_count=token_count,
+    return ProtectedContent(
+        tokenized_text, token_records, manifest_values, len(entities)
     )
