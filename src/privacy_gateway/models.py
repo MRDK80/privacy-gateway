@@ -35,6 +35,13 @@ class EntityType(StrEnum):
     RUBIK = "RUBIK"
     RUACCOUNT = "RUACCOUNT"
     RUCORR = "RUCORR"
+    USEIN = "USEIN"
+    USABA = "USABA"
+    USACCOUNT = "USACCOUNT"
+    UKSORT = "UKSORT"
+    UKACCOUNT = "UKACCOUNT"
+    IBAN = "IBAN"
+    SWIFTBIC = "SWIFTBIC"
 
 
 class DetectionConfidence(StrEnum):
