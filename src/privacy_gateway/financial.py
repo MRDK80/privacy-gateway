@@ -1,4 +1,4 @@
-"""Russian financial detection and format rules (ADR-488)."""
+"""Financial field detection and Russian format rules (ADR-488)."""
 
 from __future__ import annotations
 
@@ -6,6 +6,11 @@ import re
 from collections.abc import Iterator
 from dataclasses import dataclass
 
+from privacy_gateway.international_financial import (
+    aba_number,
+    sort_code,
+    valid_foreign_value,
+)
 from privacy_gateway.models import EntityType
 
 FINANCIAL_TYPES = frozenset(
@@ -15,6 +20,13 @@ FINANCIAL_TYPES = frozenset(
         EntityType.RUBIK,
         EntityType.RUACCOUNT,
         EntityType.RUCORR,
+        EntityType.USEIN,
+        EntityType.USABA,
+        EntityType.USACCOUNT,
+        EntityType.UKSORT,
+        EntityType.UKACCOUNT,
+        EntityType.IBAN,
+        EntityType.SWIFTBIC,
     }
 )
 _INN = {"инн", "инн физлица", "inn", "russian tax id"}
@@ -31,6 +43,12 @@ _PAIR = {"инн/кпп", "inn/kpp"}
 _TAX_CUE = {"tax jurisdiction", "налоговая юрисдикция"}
 _BANK_CUE = {"bank country", "страна банка"}
 _COUNTRY_RU = {"ru", "russia", "russian federation", "рф", "россия"}
+_COUNTRY_US = {"us", "u.s", "usa", "united states", "united states of america", "сша"}
+_COUNTRY_GB = {"gb", "uk", "u.k", "united kingdom", "great britain", "великобритания"}
+_EIN = {"ein", "employer identification number"}
+_ABA = {"aba routing number", "aba rtn", "ach routing number"}
+_SORT = {"sort code", "uk sort code"}
+_SWIFT = {"swift", "bic/swift", "бик (свифт)"}
 _OTHER_LABELS = {
     "tax id",
     "account number",
@@ -42,10 +60,10 @@ _OTHER_LABELS = {
     "order no",
     "order number",
     "invoice number",
-    "бик (свифт)",
-    "bic/swift",
-    "swift",
     "iban",
+    "us bank account number",
+    "uk bank account number",
+    "routing number",
 }
 _LABELS = sorted(
     _INN
@@ -56,6 +74,10 @@ _LABELS = sorted(
     | _PAIR
     | _TAX_CUE
     | _BANK_CUE
+    | _EIN
+    | _ABA
+    | _SORT
+    | _SWIFT
     | _OTHER_LABELS,
     key=lambda label: (-len(label), label),
 )
@@ -190,7 +212,49 @@ def _valid_account(value: str, correspondent: bool, biks: set[str]) -> bool:
 
 def _country(value: str) -> str:
     label = value.strip().casefold()
-    return "ru" if label in _COUNTRY_RU else label
+    for code, aliases in (
+        ("ru", _COUNTRY_RU),
+        ("us", _COUNTRY_US),
+        ("gb", _COUNTRY_GB),
+    ):
+        if label in aliases:
+            return code
+    return label
+
+
+def _foreign_type(label: str, value: str, bank: set[str]) -> EntityType | None:
+    if label in _EIN:
+        return EntityType.USEIN
+    if label == "iban":
+        return EntityType.IBAN
+    if label in _SWIFT or (label == "bic" and not value.isdigit()):
+        return EntityType.SWIFTBIC
+    if label in _ABA or (label == "routing number" and "us" in bank):
+        return EntityType.USABA
+    if label in _SORT:
+        return EntityType.UKSORT
+    if label == "us bank account number" or (
+        label == "account number" and "us" in bank
+    ):
+        return EntityType.USACCOUNT
+    if label == "uk bank account number" or (
+        label == "account number" and "gb" in bank
+    ):
+        return EntityType.UKACCOUNT
+    return None
+
+
+def _foreign_context_ok(
+    kind: EntityType, tax: set[str], bank: set[str], ambiguous: set[str], label: str
+) -> bool:
+    if kind == EntityType.USEIN:
+        return not tax - {"us"}
+    if kind in (EntityType.IBAN, EntityType.SWIFTBIC):
+        return True
+    country = "gb" if kind in (EntityType.UKSORT, EntityType.UKACCOUNT) else "us"
+    return not (
+        bank - {country} or (label == "account number" and country in ambiguous)
+    )
 
 
 def _paired_spans(field: Field, value: str) -> tuple[tuple[int, int], ...]:
@@ -204,7 +268,12 @@ def _paired_spans(field: Field, value: str) -> tuple[tuple[int, int], ...]:
 
 
 def _classify(
-    text: str, field: Field, tax: set[str], bank: set[str], biks: set[str]
+    text: str,
+    field: Field,
+    tax: set[str],
+    bank: set[str],
+    biks: set[str],
+    ambiguous: set[str],
 ) -> FinancialField | None:
     label = field.label
     value = text[field.start : field.end]
@@ -235,12 +304,20 @@ def _classify(
         return FinancialField(
             (EntityType.RUKPP,), span, not tax_conflict and _valid_kpp(value)
         )
-    if label in _BIK or (label == "bic" and "ru" in bank and value[:1].isdigit()):
+    if label in _BIK or (label == "bic" and "ru" in bank and value.isdigit()):
         return FinancialField(
             (EntityType.RUBIK,), span, not bank_conflict and _valid_bik(value)
         )
     if label == "account number" and "ru" in bank:
         return FinancialField((), (), False)
+    foreign = _foreign_type(label, value, bank)
+    if foreign is not None:
+        return FinancialField(
+            (foreign,),
+            span,
+            _foreign_context_ok(foreign, tax, bank, ambiguous, label)
+            and valid_foreign_value(foreign, value),
+        )
     settlement = label in _SETTLEMENT or (
         label == "settlement account" and "ru" in bank
     )
@@ -266,6 +343,8 @@ def inspect_fields(text: str) -> Iterator[FinancialField]:
         tax = set()
         bank = set()
         biks = set()
+        routing_numbers: set[str] = set()
+        sort_codes: set[str] = set()
         for field in fields:
             value = text[field.start : field.end]
             if field.label in _TAX_CUE:
@@ -274,6 +353,19 @@ def inspect_fields(text: str) -> Iterator[FinancialField]:
                 bank.add(_country(value))
             elif field.label in _BIK and _valid_bik(value):
                 biks.add(value)
+            elif field.label in _ABA:
+                if (routing := aba_number(value)) is not None:
+                    routing_numbers.add(routing)
+            elif field.label in _SORT:
+                if (sorting := sort_code(value)) is not None:
+                    sort_codes.add(sorting)
+        foreign_cues = {"us": routing_numbers, "gb": sort_codes}
+        ambiguous = {
+            country
+            for country, values in foreign_cues.items()
+            if len(values) > 1 and country not in bank
+        }
+        bank.update(country for country, values in foreign_cues.items() if values)
         if biks:
             bank.add("ru")
         if "ru" in bank:
@@ -283,6 +375,6 @@ def inspect_fields(text: str) -> Iterator[FinancialField]:
                 if field.label == "bic" and _valid_bik(text[field.start : field.end])
             )
         for field in fields:
-            result = _classify(text, field, tax, bank, biks)
+            result = _classify(text, field, tax, bank, biks, ambiguous)
             if result is not None:
                 yield result

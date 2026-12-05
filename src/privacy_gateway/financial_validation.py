@@ -41,17 +41,42 @@ _CONTEXTUAL_BANK = {
 }
 _TAX_COUNTRY = {"tax jurisdiction", "налоговая юрисдикция"}
 _BANK_COUNTRY = {"bank country", "страна банка"}
-_RUSSIA = {"ru", "russia", "russian federation", "рф", "россия"}
+_JURISDICTION = {
+    alias: short
+    for short, aliases in (
+        ("ru", ("ru", "russia", "russian federation", "рф", "россия")),
+        (
+            "us",
+            ("us", "u.s", "usa", "united states", "united states of america", "сша"),
+        ),
+        (
+            "gb",
+            ("gb", "uk", "u.k", "united kingdom", "great britain", "великобритания"),
+        ),
+    )
+    for alias in aliases
+}
+_EIN_LABELS = {"ein", "employer identification number"}
+_ABA_LABELS = {"aba routing number", "aba rtn", "ach routing number"}
+_SORT_LABELS = {"sort code", "uk sort code"}
+_INTERNATIONAL_LABELS = {
+    "iban": EntityType.IBAN,
+    "бик (свифт)": EntityType.SWIFTBIC,
+    "bic/swift": EntityType.SWIFTBIC,
+    "swift": EntityType.SWIFTBIC,
+}
+_FOREIGN_BANK_LABELS = {
+    "us bank account number": (EntityType.USACCOUNT, "us"),
+    "uk bank account number": (EntityType.UKACCOUNT, "gb"),
+    **dict.fromkeys(_ABA_LABELS, (EntityType.USABA, "us")),
+    **dict.fromkeys(_SORT_LABELS, (EntityType.UKSORT, "gb")),
+}
 _NON_FINANCIAL_BOUNDARIES = {
     "order no.",
     "order no",
     "order number",
     "номер заказа",
     "invoice number",
-    "бик (свифт)",
-    "bic/swift",
-    "swift",
-    "iban",
 }
 _LABEL_WORDS = (
     _TAX_LABELS.keys()
@@ -59,8 +84,11 @@ _LABEL_WORDS = (
     | _CONTEXTUAL_BANK.keys()
     | _TAX_COUNTRY
     | _BANK_COUNTRY
+    | _EIN_LABELS
+    | _FOREIGN_BANK_LABELS.keys()
+    | _INTERNATIONAL_LABELS.keys()
     | _NON_FINANCIAL_BOUNDARIES
-    | {"tax id", "account number"}
+    | {"tax id", "account number", "routing number"}
 )
 _MARKERS = re.compile(
     r'"[^"\r\n]*"|«[^»\r\n]*»|“[^”\r\n]*”|'
@@ -140,7 +168,29 @@ def _scan(text: str) -> Iterator[_Field]:
 
 def _country(value: str) -> str:
     country = value.casefold()
-    return "ru" if country in _RUSSIA else country
+    return _JURISDICTION.get(country, country)
+
+
+def _us_bank_cue(value: str) -> bool:
+    if len(value) != 9 or not value.isascii() or not value.isdecimal():
+        return False
+    digits = [int(digit) for digit in value]
+    return (
+        any(digits)
+        and (3 * sum(digits[0::3]) + 7 * sum(digits[1::3]) + sum(digits[2::3])) % 10
+        == 0
+    )
+
+
+def _uk_bank_cue(value: str) -> str | None:
+    if value.isascii() and value.isdecimal() and len(value) == 6:
+        return value if value != "000000" else None
+    separator = "-" if "-" in value else " "
+    pairs = value.replace("\u00a0", " ").split(separator)
+    if len(pairs) == 3 and all(re.fullmatch(r"[0-9]{2}", pair) for pair in pairs):
+        digits = "".join(pairs)
+        return digits if digits != "000000" else None
+    return None
 
 
 def _span_parts(text: str, field: _Field, count: int) -> tuple[tuple[int, int], ...]:
@@ -163,16 +213,31 @@ class _RequiredField:
 
 
 def _required_type(
-    label: str, value: str, tax: set[str], bank: set[str]
+    label: str, value: str, tax: set[str], bank: set[str], ambiguous: set[str]
 ) -> tuple[EntityType, ...] | None:
     if label in _TAX_LABELS or (label == "tax id" and "ru" in tax):
         return () if tax - {"ru"} else _TAX_LABELS.get(label, (EntityType.RUINN,))
     if label in _BANK_LABELS:
         return () if bank - {"ru"} else (_BANK_LABELS[label],)
+    if label in _EIN_LABELS:
+        return () if tax - {"us"} else (EntityType.USEIN,)
+    if label in _INTERNATIONAL_LABELS:
+        return (_INTERNATIONAL_LABELS[label],)
+    if label == "bic" and not value.isdigit():
+        return (EntityType.SWIFTBIC,)
+    if label in _FOREIGN_BANK_LABELS:
+        kind, country = _FOREIGN_BANK_LABELS[label]
+        return () if bank - {country} else (kind,)
+    if label == "routing number" and "us" in bank:
+        return () if bank - {"us"} else (EntityType.USABA,)
+    if label == "account number":
+        if bank == {"us"} and "us" not in ambiguous:
+            return (EntityType.USACCOUNT,)
+        if bank == {"gb"} and "gb" not in ambiguous:
+            return (EntityType.UKACCOUNT,)
+        return () if bank & {"ru", "us", "gb"} else None
     if "ru" in bank:
-        if label == "account number":
-            return ()
-        if label in _CONTEXTUAL_BANK and (label != "bic" or value[:1].isdigit()):
+        if label in _CONTEXTUAL_BANK:
             return () if bank - {"ru"} else (_CONTEXTUAL_BANK[label],)
     return None
 
@@ -182,6 +247,9 @@ def _requirements(text: str) -> Iterator[_RequiredField]:
         fields = list(group)
         tax = set()
         bank = set()
+        aba: set[str] = set()
+        sorts: set[str] = set()
+        has_russian_bik = False
         for field in fields:
             value = text[field.start : field.end]
             if field.label in _TAX_COUNTRY:
@@ -193,10 +261,23 @@ def _requirements(text: str) -> Iterator[_RequiredField]:
                 and _BANK_LABELS[field.label] == EntityType.RUBIK
             ):
                 if re.fullmatch(r"[012][0-9]{8}", value) and value[1:].strip("0"):
-                    bank.add("ru")
+                    has_russian_bik = True
+            elif field.label in _ABA_LABELS and _us_bank_cue(value):
+                aba.add(value)
+            elif field.label in _SORT_LABELS:
+                if (compact_sort := _uk_bank_cue(value)) is not None:
+                    sorts.add(compact_sort)
+        ambiguous = set()
+        for country, values in (("us", aba), ("gb", sorts)):
+            if len(values) > 1 and country not in bank:
+                ambiguous.add(country)
+            if values:
+                bank.add(country)
+        if has_russian_bik:
+            bank.add("ru")
         for field in fields:
             types = _required_type(
-                field.label, text[field.start : field.end], tax, bank
+                field.label, text[field.start : field.end], tax, bank, ambiguous
             )
             if types is None:
                 continue
