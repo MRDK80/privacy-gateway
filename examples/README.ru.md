@@ -3,7 +3,7 @@
 [English](README.md) | [Русский](README.ru.md)
 
 Translation of: README.md  
-Reviewed against commit: 9f0f1a93203940b84c5aa48a442506011a243d30  
+Reviewed against commit: cd7d884e040bb8ac215a0d6144141ae0cc66f72a
 Translation status: current
 
 Раздел содержит воспроизводимые примеры публичного library API. Все
@@ -12,6 +12,8 @@ Translation status: current
 
 Исключение — `05_key_rotation.md` и `06_cli_round_trip.md`: управление
 ключом и сквозной сценарий CLI описаны командами, а не скриптом.
+
+Для команд ниже один раз создайте профиль `./signing-profile` по [инструкции](../README.ru.md).
 
 <!-- pgw-section: provider-boundary -->
 ## Требования безопасности
@@ -284,9 +286,9 @@ pgw key status
 Сценарий выполняется реальными командами:
 
 ```bash
-pgw prepare request.txt --out ./work
+pgw prepare --signing-profile ./signing-profile request.txt --out ./work
 pgw key rotate
-pgw restore reply.txt --route ./work/route.json
+pgw restore --signing-profile ./signing-profile reply.txt --route ./work/route.json
 pgw key rotate
 ```
 
@@ -337,8 +339,8 @@ pgw key status
 Сценарий выполняется реальными командами:
 
 ```bash
-pgw prepare ./pgw_demo/request.txt --out ./pgw_demo/work
-pgw restore ./pgw_demo/reply.txt \
+pgw prepare --signing-profile ./signing-profile ./pgw_demo/request.txt --out ./pgw_demo/work
+pgw restore --signing-profile ./signing-profile ./pgw_demo/reply.txt \
   --route ./pgw_demo/work/route.json \
   --out ./pgw_demo/restored.txt
 rm -rf ./pgw_demo
@@ -349,7 +351,7 @@ rm -rf ./pgw_demo
 
 Exit/result contract:
 
-- `0` — `prepare` создал три артефакта либо `restore` записал результат;
+- `0` — `prepare` создал четыре артефакта либо `restore` записал результат;
 - `3` — повторный `prepare` без `--overwrite`, ошибка входных данных или
   ошибка конфигурации; usage error argparse также даёт `3`;
 - `4` — ключ недоступен или backend keyring небезопасен;
@@ -369,6 +371,59 @@ Exit/result contract:
 запускает те же команды отдельными процессами на Linux и Windows, подменяя
 keystore через `sitecustomize` в изолированном `PYTHONPATH`, поэтому
 системный keyring и домашний каталог пользователя не используются.
+
+<a id="financial-identifiers-demo"></a>
+## 07_financial_identifiers.py
+
+Подписанный цикл `prepare` → `restore` для синтетического российского
+счёта и англоязычного инвойса. Пример создаёт временную конфигурацию
+детектора с `financial_identifiers: true`. Запускайте из developer-checkout
+с существующим профилем подписи и активным системным ключом, описанными
+выше. Переменная `PGW_EXAMPLE_SIGNING_PROFILE` выбирает другой существующий
+профиль.
+
+```bash
+python examples/07_financial_identifiers.py
+```
+
+Этот же файл можно проверить без реального keyring и заранее созданного
+профиля. Тест использует изолированное хранилище ключей и подписывает
+тестовые артефакты.
+
+```bash
+pytest -q tests/test_examples_financial_identifiers.py
+```
+
+Пример сравнивает каждую строку защищённого текста с эталоном. Он проверяет
+все типы финансовых токенов, российский ИНН под подписью `Russian Tax ID`
+и номера заказов, цифры которых повторяются в реквизитах. Затем он
+восстанавливает защищённый текст без редактирования и сравнивает весь
+декодированный текст, включая ведущие нули, обычные и неразрывные пробелы,
+табуляцию, дефисы и регистр букв. Поля без достаточных признаков страны
+остаются видимыми. Противоречие между страной банка США и британским sort
+code в одном блоке приводит к статусу `BLOCKED`.
+
+| Синтетическая строка | Ожидаемая защищённая строка |
+| --- | --- |
+| `ИНН/КПП: 0173123456 / 014301009` | `ИНН/КПП: [RUINN_2] / [RUKPP_1]` |
+| `Номер заказа: 014301009` | `Номер заказа: 014301009` |
+| `Russian Tax ID: 0173123456` | `Russian Tax ID: [RUINN_1]` |
+
+Код завершения 0 сопровождается пятью строками. Код 1 означает провал
+проверки, ошибку публичного API или файловой системы. Пример печатает
+результаты проверок или название класса ошибки.
+
+```text
+ru_protection_and_restore_exact=True
+en_protection_and_restore_exact=True
+insufficient_context_unchanged=True
+conflicting_context_blocked=True
+workspace_clean=True
+```
+
+Ответ имитируется локально. Исходные и восстановленные значения, ключи,
+артефакты и контекст остаются локальными. Временный рабочий каталог
+очищается. См. [поддерживаемые форматы и ограничения](../docs/detection.ru.md#financial-identifiers).
 
 ## Запланированные примеры
 

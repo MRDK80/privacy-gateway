@@ -48,7 +48,7 @@ def mock_keyring(fernet_key: bytes) -> Iterator[MockKeyring]:
 
 
 def _run_prepare(
-    tmp_path: Path, key: bytes, text: str = SYNTH_TEXT
+    signing_profile: Path, tmp_path: Path, key: bytes, text: str = SYNTH_TEXT
 ) -> PipelineResult:
     """Запустить prepare_pipeline и вернуть результат. Проверяет статус OK."""
     from privacy_gateway.pipeline import prepare_pipeline
@@ -61,7 +61,7 @@ def _run_prepare(
         source_ref="test_pipeline_token_count.txt",
         routing_cfg=cfg,
         key=key,
-        out_dir=out_dir,
+        out_dir=out_dir, signing_profile_dir=signing_profile,
     )
     assert result.status == ProcessingStatus.OK, (
         f"prepare failed: {result.message}"
@@ -74,20 +74,20 @@ def _run_prepare(
 # ---------------------------------------------------------------------------
 
 def test_ok_result_exposes_token_count(
-    tmp_path: Path, mock_keyring: MockKeyring
+    signing_profile: Path, tmp_path: Path, mock_keyring: MockKeyring
 ) -> None:
     """Успешный конвейер возвращает число созданных токенов."""
     _, key = mock_keyring
-    result = _run_prepare(tmp_path, key)
+    result = _run_prepare(signing_profile, tmp_path, key)
     assert result.token_count == EXPECTED_TOKENS
 
 
 def test_route_json_matches_result_token_count(
-    tmp_path: Path, mock_keyring: MockKeyring
+    signing_profile: Path, tmp_path: Path, mock_keyring: MockKeyring
 ) -> None:
     """route.json и PipelineResult содержат один и тот же счётчик."""
     _, key = mock_keyring
-    result = _run_prepare(tmp_path, key)
+    result = _run_prepare(signing_profile, tmp_path, key)
     assert result.route_path is not None
     decoded = json.loads(result.route_path.read_text(encoding="utf-8"))
     assert decoded["token_count"] == result.token_count

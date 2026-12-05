@@ -25,6 +25,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Literal
 
+from privacy_gateway.financial import FINANCIAL_TYPES
 from privacy_gateway.models import EntityType, ProcessingStatus
 
 # ---------------------------------------------------------------------------
@@ -102,6 +103,7 @@ _NEGATIVE_RULES: list[tuple[str, re.Pattern[str]]] = [
 
 # Корректный токен: [ENTITYTYPE_N], где ENTITYTYPE — значение EntityType, N — цифры
 _VALID_ENTITY_TYPES: frozenset[str] = frozenset(e.value for e in EntityType)
+_LEGACY_ENTITY_TYPES = _VALID_ENTITY_TYPES - {kind.value for kind in FINANCIAL_TYPES}
 
 # Любая последовательность вида [...] — потенциальный токен или его фрагмент
 _RE_BRACKET_SEQUENCE = re.compile(r"\[[^\[\]]*\]")
@@ -111,7 +113,9 @@ _RE_UNCLOSED_BRACKET = re.compile(r"\[[^\[\]]*$|^[^\[\]]*\]")
 _RE_NESTED_BRACKET = re.compile(r"\[\[[^\]]*\]|\[[^\]]*\]\]")
 
 
-def _is_valid_token(token_text: str) -> bool:
+def _is_valid_token(
+    token_text: str, valid_types: frozenset[str],
+) -> bool:
     """Вернуть True, если строка — корректный токен вида [TYPE_N]."""
     if not (token_text.startswith("[") and token_text.endswith("]")):
         return False
@@ -122,7 +126,7 @@ def _is_valid_token(token_text: str) -> bool:
     type_part, num_part = parts
     if not num_part.isdigit():
         return False
-    return type_part in _VALID_ENTITY_TYPES
+    return type_part in valid_types
 
 
 # ---------------------------------------------------------------------------
@@ -140,7 +144,9 @@ def _shannon_entropy(s: str) -> float:
     return float(-sum((c / n) * math.log2(c / n) for c in freq.values()))
 
 
-def _find_high_entropy_tokens(text: str) -> list[tuple[int, int]]:
+def _find_high_entropy_tokens(
+    text: str, valid_types: frozenset[str],
+) -> list[tuple[int, int]]:
     """Найти высокоэнтропийные слова/токены (не являющиеся корректными токенами).
 
     Возвращает список (start, end) позиций.
@@ -149,7 +155,11 @@ def _find_high_entropy_tokens(text: str) -> list[tuple[int, int]]:
     # spaces preserve finding offsets and keep adjacent residuals separate.
     # PII patterns and token-format checks still inspect the original text.
     text = _RE_BRACKET_SEQUENCE.sub(
-        lambda m: " " * len(m.group()) if _is_valid_token(m.group()) else m.group(),
+        lambda m: (
+            " " * len(m.group())
+            if _is_valid_token(m.group(), valid_types)
+            else m.group()
+        ),
         text,
     )
     findings: list[tuple[int, int]] = []
@@ -211,7 +221,9 @@ class ValidationResult:
 # Публичный API
 # ---------------------------------------------------------------------------
 
-def validate(text: str) -> ValidationResult:  # noqa: C901
+def validate(
+    text: str, *, financial_identifiers: bool = True,
+) -> ValidationResult:  # noqa: C901
     """Проверить токенизированный текст на отсутствие чувствительных остатков.
 
     Выполняет два независимых прохода:
@@ -240,6 +252,7 @@ def validate(text: str) -> ValidationResult:  # noqa: C901
     has_secret = False
     has_unknown_token = False
     has_malformed_token = False
+    valid_types = _VALID_ENTITY_TYPES if financial_identifiers else _LEGACY_ENTITY_TYPES
 
     # ------------------------------------------------------------------
     # 1. Негативная проверка
@@ -263,7 +276,7 @@ def validate(text: str) -> ValidationResult:  # noqa: C901
                 has_secret = True
 
     # Высокоэнтропийные строки
-    for start, end in _find_high_entropy_tokens(text):
+    for start, end in _find_high_entropy_tokens(text, valid_types):
         negative_triggered = True
         val = text[start:end]
         if len(val) > 6:
@@ -294,14 +307,14 @@ def validate(text: str) -> ValidationResult:  # noqa: C901
 
     for m in _RE_BRACKET_SEQUENCE.finditer(text):
         token_text = m.group()
-        if _is_valid_token(token_text):
+        if _is_valid_token(token_text, valid_types):
             continue
         positive_triggered = True
         inner = token_text[1:-1]
         parts = inner.rsplit("_", 1)
         known_type = (
             len(parts) == 2
-            and parts[0] in _VALID_ENTITY_TYPES
+            and parts[0] in valid_types
         )
         if known_type:
             has_malformed_token = True

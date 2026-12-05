@@ -61,6 +61,49 @@ Dictionary values must be synthetic. Matching is exact case-insensitive occurren
 not NER. `METRIC`, `DOCUMENT` and `DURATION` exist in EntityType but have no current
 detectors.
 
+<a id="financial-identifiers"></a>
+### Tax and banking identifiers
+
+Set `financial_identifiers: true` in the detector's `entities.yaml` to enable
+the profile in diagnostic detection and preparation. It is off by default.
+The standard routing rules allow these tokens. A custom routing allowlist
+must include the types it allows `prepare` to substitute.
+
+| Scope | Supported fields and checks |
+| --- | --- |
+| Russia | Organization and individual INN (`RUINN`, 10 or 12 digits with check digits), KPP (`RUKPP`, nine characters), and bank BIK (`RUBIK`, nine digits). Settlement and correspondent accounts (`RUACCOUNT`, `RUCORR`) have 20 digits. With a uniquely paired BIK, the account key is checked. |
+| United States | EIN (`USEIN`, nine digits with an optional hyphen after the first two), ABA routing number (`USABA`, nine digits with a checksum), and account number (`USACCOUNT`, up to 17 ASCII letters and digits with at least one digit). |
+| United Kingdom | Sort code (`UKSORT`, six digits, optionally grouped in pairs with spaces or hyphens) and account number (`UKACCOUNT`, eight digits). UK bank-specific modulus checks are outside this profile. |
+| International | IBAN (`IBAN`, country-specific length and BBAN structure from the pinned Swift registry, plus MOD 97) and SWIFT BIC (`SWIFTBIC`, eight or eleven alphanumeric characters with a recognized country code, including `XK`). |
+
+Numeric account values can use the permitted internal spaces or hyphens.
+Printed IBANs can use space-separated groups of four with a shorter final
+group. IBAN and BIC matching accept ASCII letter case variants.
+
+The profile works on labelled fields with their values on the same line.
+The language of a label and the jurisdiction of its value are separate.
+`Russian Tax ID` can identify a Russian INN in an English invoice.
+`Tax ID` and `Account number` alone are insufficient. Any cue used to
+resolve them must belong to the same party or bank block. A new block starts
+at a blank line or a recognized party, bank or payment header. An IBAN or
+SWIFT BIC prefix applies to that code and does not resolve nearby fields.
+
+With the profile active, a clearly supported field that has an invalid value
+or conflicting context blocks `prepare`. The independent validation pass
+also checks that the expected source fields were actually replaced. Generic
+fields with insufficient context and order numbers do not receive financial
+tokens. Other detectors still apply to their text. The same digits can
+therefore remain visible in an order field and be replaced in a financial
+field. Only value spans are replaced. Labels and outer delimiters stay in
+the document. Restoration uses the exact original spelling and separators.
+
+Checks establish format plausibility. Issuer and account existence are
+outside the profile. SSN, ITIN, payment cards, additional national formats
+and multiline fields are outside its scope. The
+[ADR](ADR-488-financial-identifiers.md) defines the full format matrix, and
+the [RU/EN example](../examples/README.md#financial-identifiers-demo) shows a
+local signed round trip and both ambiguity outcomes.
+
 ## Cross-platform paths
 
 RESOURCE patterns operate on text, not filesystem access. UNC `\\server\share\dir`,

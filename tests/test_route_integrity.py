@@ -47,7 +47,9 @@ def mock_keyring(fernet_key: bytes) -> Iterator[MockKeyring]:
         yield m, fernet_key
 
 
-def _run_prepare(tmp_path: Path, key: bytes, text: str = SYNTH_TEXT) -> Path:
+def _run_prepare(
+    signing_profile: Path, tmp_path: Path, key: bytes, text: str = SYNTH_TEXT
+) -> Path:
     """Run prepare_pipeline and return out_dir. Asserts OK status."""
     from privacy_gateway.models import ProcessingStatus
     from privacy_gateway.pipeline import prepare_pipeline
@@ -60,7 +62,7 @@ def _run_prepare(tmp_path: Path, key: bytes, text: str = SYNTH_TEXT) -> Path:
         source_ref="test_integrity.txt",
         routing_cfg=cfg,
         key=key,
-        out_dir=out_dir,
+        out_dir=out_dir, signing_profile_dir=signing_profile,
     )
     assert result.status == ProcessingStatus.OK, f"prepare failed: {result.message}"
     return out_dir
@@ -70,10 +72,12 @@ def _run_prepare(tmp_path: Path, key: bytes, text: str = SYNTH_TEXT) -> Path:
 # Generation tests
 # ---------------------------------------------------------------------------
 
-def test_route_has_manifest_sha256(tmp_path: Path, mock_keyring: MockKeyring) -> None:
+def test_route_has_manifest_sha256(
+    signing_profile: Path, tmp_path: Path, mock_keyring: MockKeyring
+) -> None:
     """After prepare, route.json must contain manifest_sha256 (64 lowercase hex)."""
     _, key = mock_keyring
-    out_dir = _run_prepare(tmp_path, key)
+    out_dir = _run_prepare(signing_profile, tmp_path, key)
     data = json.loads((out_dir / "route.json").read_text(encoding="utf-8"))
     assert "manifest_sha256" in data
     sha = data["manifest_sha256"]
@@ -83,18 +87,22 @@ def test_route_has_manifest_sha256(tmp_path: Path, mock_keyring: MockKeyring) ->
     assert all(c in "0123456789abcdef" for c in sha)
 
 
-def test_format_version_is_1_1(tmp_path: Path, mock_keyring: MockKeyring) -> None:
-    """format_version must be '1.1' after prepare."""
+def test_format_version_is_2_0(
+    signing_profile: Path, tmp_path: Path, mock_keyring: MockKeyring
+) -> None:
+    """format_version must be '2.0' after prepare."""
     _, key = mock_keyring
-    out_dir = _run_prepare(tmp_path, key)
+    out_dir = _run_prepare(signing_profile, tmp_path, key)
     data = json.loads((out_dir / "route.json").read_text(encoding="utf-8"))
-    assert data["format_version"] == "1.1"
+    assert data["format_version"] == "2.0"
 
 
-def test_sha256_matches_actual_file(tmp_path: Path, mock_keyring: MockKeyring) -> None:
+def test_sha256_matches_actual_file(
+    signing_profile: Path, tmp_path: Path, mock_keyring: MockKeyring
+) -> None:
     """manifest_sha256 in route.json must equal sha256 of manifest.json bytes."""
     _, key = mock_keyring
-    out_dir = _run_prepare(tmp_path, key)
+    out_dir = _run_prepare(signing_profile, tmp_path, key)
     data = json.loads((out_dir / "route.json").read_text(encoding="utf-8"))
     actual = hashlib.sha256((out_dir / "manifest.json").read_bytes()).hexdigest()
     assert data["manifest_sha256"] == actual
@@ -104,22 +112,26 @@ def test_sha256_matches_actual_file(tmp_path: Path, mock_keyring: MockKeyring) -
 # Verification tests
 # ---------------------------------------------------------------------------
 
-def test_verify_passes_on_valid_pair(tmp_path: Path, mock_keyring: MockKeyring) -> None:
+def test_verify_passes_on_valid_pair(
+    signing_profile: Path, tmp_path: Path, mock_keyring: MockKeyring
+) -> None:
     """A freshly prepared pair must pass verify_manifest_integrity silently."""
     _, key = mock_keyring
-    out_dir = _run_prepare(tmp_path, key)
+    out_dir = _run_prepare(signing_profile, tmp_path, key)
     route_data = json.loads((out_dir / "route.json").read_text(encoding="utf-8"))
+    route_data["format_version"] = "1.1"  # Exercise legacy checksum validation.
     # Must not raise
     verify_manifest_integrity(route_data, out_dir / "manifest.json")
 
 
 def test_verify_detects_modified_manifest(
-    tmp_path: Path, mock_keyring: MockKeyring
+    signing_profile: Path, tmp_path: Path, mock_keyring: MockKeyring
 ) -> None:
     """Appending a byte to manifest.json must cause ConfigurationError."""
     _, key = mock_keyring
-    out_dir = _run_prepare(tmp_path, key)
+    out_dir = _run_prepare(signing_profile, tmp_path, key)
     route_data = json.loads((out_dir / "route.json").read_text(encoding="utf-8"))
+    route_data["format_version"] = "1.1"  # Exercise legacy checksum validation.
     manifest_path = out_dir / "manifest.json"
     # Modify manifest: append one byte
     with manifest_path.open("ab") as f:
@@ -129,14 +141,15 @@ def test_verify_detects_modified_manifest(
 
 
 def test_verify_detects_swapped_manifest(
-    tmp_path: Path, mock_keyring: MockKeyring
+    signing_profile: Path, tmp_path: Path, mock_keyring: MockKeyring
 ) -> None:
     """Central test: manifest from a different prepare run must be rejected."""
     _, key = mock_keyring
-    out_dir1 = _run_prepare(tmp_path / "run1", key)
-    out_dir2 = _run_prepare(tmp_path / "run2", key)
+    out_dir1 = _run_prepare(signing_profile, tmp_path / "run1", key)
+    out_dir2 = _run_prepare(signing_profile, tmp_path / "run2", key)
 
     route_data = json.loads((out_dir1 / "route.json").read_text(encoding="utf-8"))
+    route_data["format_version"] = "1.1"  # Exercise legacy checksum validation.
     # Swap: use manifest from run2 with route from run1
     foreign_manifest = out_dir2 / "manifest.json"
     with pytest.raises(ConfigurationError, match="integrity check failed"):
@@ -171,15 +184,16 @@ def test_verify_unknown_version_errors(tmp_path: Path) -> None:
 
 
 def test_verify_missing_manifest_file(
-    tmp_path: Path, mock_keyring: MockKeyring
+    signing_profile: Path, tmp_path: Path, mock_keyring: MockKeyring
 ) -> None:
     """Missing manifest.json must raise ConfigurationError.
 
     The error includes path information but no raw traceback.
     """
     _, key = mock_keyring
-    out_dir = _run_prepare(tmp_path, key)
+    out_dir = _run_prepare(signing_profile, tmp_path, key)
     route_data = json.loads((out_dir / "route.json").read_text(encoding="utf-8"))
+    route_data["format_version"] = "1.1"  # Exercise legacy checksum validation.
     absent_path = tmp_path / "nonexistent" / "manifest.json"
     with pytest.raises(ConfigurationError) as exc_info:
         verify_manifest_integrity(route_data, absent_path)
@@ -190,12 +204,13 @@ def test_verify_missing_manifest_file(
 
 
 def test_error_message_has_no_manifest_content(
-    tmp_path: Path, mock_keyring: MockKeyring
+    signing_profile: Path, tmp_path: Path, mock_keyring: MockKeyring
 ) -> None:
     """Error message on hash mismatch must not contain manifest file content."""
     _, key = mock_keyring
-    out_dir = _run_prepare(tmp_path, key)
+    out_dir = _run_prepare(signing_profile, tmp_path, key)
     route_data = json.loads((out_dir / "route.json").read_text(encoding="utf-8"))
+    route_data["format_version"] = "1.1"  # Exercise legacy checksum validation.
     manifest_path = out_dir / "manifest.json"
     manifest_content = manifest_path.read_text(encoding="utf-8")
     # Corrupt manifest

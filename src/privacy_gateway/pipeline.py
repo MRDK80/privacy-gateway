@@ -22,12 +22,8 @@
     Используется запись во временный файл с последующим rename
     для обеспечения атомарности в пределах одной файловой системы.
 
-Отклонение от хендовера (pipeline.py вместо routing.py):
-    ROUTE_FORMAT_VERSION и формирование route.json фактически
-    находятся здесь, а не в routing.py. Поэтому изменение версии и
-    порядок записи manifest_sha256 требуют правки здесь.
-    Изменения минимальны: только версия, порядок записи артефактов
-    и добавление поля manifest_sha256 в route_data.
+Подписанный формат — ADR-434: подпись связывает точные байты route.json
+с SHA-256 снимка манифеста. Завершающий маркер набора — route.json.
 """
 
 from __future__ import annotations
@@ -35,37 +31,43 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-import stat
 import tempfile
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from privacy_gateway.artifact_signing import (
+    SIGNED_ROUTE_VERSION,
+    sign_route,
+    signature_path,
+    signing_profile,
+)
 from privacy_gateway.detector import (
     DetectorConfig,
+    FinancialOverlap,
     detect_entities,
+    detect_with_model_spans,
     load_config,
 )
+from privacy_gateway.financial import FINANCIAL_TYPES
+from privacy_gateway.financial_validation import FinancialValidation
 from privacy_gateway.keystore import (
     get_key as get_key,  # noqa: F401 — top-level import required for patch()
 )
-from privacy_gateway.manifest import build_manifest, save_manifest
+from privacy_gateway.manifest import build_manifest, serialize_manifest
 from privacy_gateway.models import (
     ConfigurationError,
+    DetectedEntity,
+    DetectionConfidence,
+    EntityType,
     ProcessingStatus,
+    _safe_fingerprint,
 )
 from privacy_gateway.publish import publish_temp
 from privacy_gateway.routing import RoutingConfig
-from privacy_gateway.tokenizer import tokenize
+from privacy_gateway.tokenizer import PerDocumentStrategy, tokenize
 from privacy_gateway.validator import validate
-
-# Версия формата route.json — Э7 читает этот файл, версия обязательна
-# Поднята до 1.1: добавлено поле manifest_sha256 (связывание route.json и manifest.json)
-ROUTE_FORMAT_VERSION = "1.1"
-
-# Права доступа к манифесту: только владелец (rw-------)
-_MANIFEST_MODE = stat.S_IRUSR | stat.S_IWUSR
 
 
 @dataclass
@@ -103,6 +105,15 @@ def _safe_findings_summary(findings: list[Any]) -> list[dict[str, Any]]:
     ]
 
 
+def _covers(start: int, end: int, entities: list[DetectedEntity]) -> bool:
+    covered = start
+    for item in entities:
+        if covered >= end or item.start > covered:
+            break
+        covered = max(covered, item.end)
+    return covered >= end
+
+
 def _write_atomic(
     path: Path,
     content: str | bytes,
@@ -127,9 +138,9 @@ def _write_atomic(
             content_bytes = content.encode("utf-8")
         else:
             content_bytes = content
-        os.write(fd, content_bytes)
-        os.close(fd)
-        fd = -1
+        with os.fdopen(fd, "wb") as stream:
+            fd = -1
+            stream.write(content_bytes)
         if mode is not None:
             os.chmod(tmp_path, mode)
         publish_temp(tmp_path, path, overwrite=overwrite)
@@ -158,6 +169,46 @@ def _collision_result(path: Path) -> PipelineResult:
     )
 
 
+def _supplemental_masks(
+    text: str,
+    entities: list[DetectedEntity],
+    proposals: dict[tuple[int, int, str], float],
+) -> list[DetectedEntity]:
+    covered = [(entity.start, entity.end) for entity in entities]
+    masks = []
+    for start, end, label in sorted(
+        proposals, key=lambda span: (-proposals[span], span[0] - span[1], span)
+    ):
+        gaps = []
+        cursor = start
+        for left, right in covered:
+            if right <= cursor:
+                continue
+            if left >= end:
+                break
+            if left > cursor:
+                gaps.append((cursor, left))
+            cursor = max(cursor, right)
+            if cursor >= end:
+                break
+        if cursor < end:
+            gaps.append((cursor, end))
+        for left, right in gaps:
+            masks.append(
+                DetectedEntity(
+                    EntityType(label),
+                    left,
+                    right,
+                    DetectionConfidence.MEDIUM,
+                    "ner",
+                    _safe_fingerprint(text[left:right]),
+                )
+            )
+        if gaps:
+            covered = sorted([*covered, *gaps])
+    return masks
+
+
 def prepare_pipeline(
     text: str,
     source_ref: str,
@@ -166,6 +217,8 @@ def prepare_pipeline(
     out_dir: Path,
     overwrite: bool = False,
     entities_config_path: Path | None = None,
+    *,
+    signing_profile_dir: Path | None = None,
 ) -> PipelineResult:
     """Выполнить полный конвейер подготовки текста.
 
@@ -173,10 +226,9 @@ def prepare_pipeline(
     → токенизатор → манифест → валидатор → запись артефактов.
 
     Запись артефактов при OK (в порядке):
-    1. manifest.json — атомарно через save_manifest + chmod
-    2. SHA-256 читается из финального пути manifest_path
-    3. prompt.txt — атомарно
-    4. route.json с manifest_sha256 — атомарно
+    1. Сформировать снимки манифеста, маршрута и подписи в памяти.
+    2. Опубликовать manifest.json, prompt.txt, route.json.sig и route.json
+       по одному, атомарно и с учётом overwrite.
 
     Args:
         text:                 Входной текст.
@@ -194,6 +246,8 @@ def prepare_pipeline(
         ConfigurationError: Ошибка конфигурации.
         OSError:            Ошибка записи.
     """
+    keys = signing_profile(signing_profile_dir, out_dir)
+
     # --- Пустой ввод ---
     if not text.strip():
         return PipelineResult(
@@ -209,7 +263,12 @@ def prepare_pipeline(
     if not overwrite:
         existing = [
             p
-            for p in (prompt_path, route_path, manifest_path)
+            for p in (
+                prompt_path,
+                route_path,
+                manifest_path,
+                signature_path(route_path),
+            )
             if os.path.lexists(p)
         ]
 
@@ -232,7 +291,31 @@ def prepare_pipeline(
         raise
 
     # --- Детектор ---
-    entities = detect_entities(text, detector_cfg)
+    blocked_types = frozenset(routing_cfg.block_unconditionally)
+    allowed_types = frozenset(routing_cfg.tokenize_types)
+    financial_validation = None
+    financial_overlap = None
+    if detector_cfg.financial_identifiers:
+        financial_validation = FinancialValidation.inspect(text)
+        financial_overlap = FinancialOverlap(blocked_types)
+    model_spans: set[tuple[int, int, str]] = set()
+    supplemental: dict[tuple[int, int, str], float] = {}
+    if detector_cfg.ner_model_dir is None:
+        if financial_overlap is None:
+            entities = detect_entities(text, detector_cfg)
+        else:
+            entities = detect_entities(
+                text, detector_cfg, financial_overlap=financial_overlap
+            )
+    else:
+        if financial_overlap is None:
+            entities, model_spans = detect_with_model_spans(
+                text, detector_cfg, supplemental
+            )
+        else:
+            entities, model_spans = detect_with_model_spans(
+                text, detector_cfg, supplemental, financial_overlap=financial_overlap
+            )
 
     # --- Жёсткая блокировка секретов (fail closed, ADR-11) ---
     secret_entities = [e for e in entities if e.secret_kind is not None]
@@ -255,9 +338,6 @@ def prepare_pipeline(
         )
 
     # --- Блокировка по routing_cfg.block_unconditionally ---
-    blocked_types = frozenset(routing_cfg.block_unconditionally)
-    allowed_types = frozenset(routing_cfg.tokenize_types)
-
     found_blocked = [e for e in entities if e.entity_type.value in blocked_types]
     if found_blocked:
         summary = [
@@ -273,32 +353,87 @@ def prepare_pipeline(
             findings_summary=summary,
         )
 
-    # --- Фильтрация: только разрешённые типы ---
-    entities_to_tokenize = [
-        e for e in entities if e.entity_type.value in allowed_types
-    ]
+    if financial_overlap is not None and financial_overlap.has_blocked_candidate:
+        return PipelineResult(
+            status=ProcessingStatus.BLOCKED,
+            message="An overlapping detection is blocked by policy.",
+        )
 
-    original_values = [text[e.start:e.end] for e in entities_to_tokenize]
+    locations = [e for e in entities if e.entity_type == EntityType.LOC]
+    if locations and EntityType.LOC not in allowed_types:
+        return PipelineResult(
+            status=ProcessingStatus.BLOCKED,
+            message="Routing policy does not permit tokenization of LOC.",
+        )
+    if any(not 0 <= e.start < e.end <= len(text) for e in locations):
+        return PipelineResult(
+            status=ProcessingStatus.BLOCKED,
+            message="Invalid LOC detection offsets. Processing aborted.",
+        )
+
+    if any(label in blocked_types for _, _, label in model_spans | supplemental.keys()):
+        return PipelineResult(
+            status=ProcessingStatus.BLOCKED,
+            message="Local NER found an unconditionally blocked type.",
+        )
+
+    # --- Фильтрация: только разрешённые типы ---
+    entities_to_tokenize = [e for e in entities if e.entity_type.value in allowed_types]
+
+    if financial_overlap is not None and any(
+        not _covers(start, end, entities_to_tokenize)
+        for start, end in financial_overlap.crossing
+    ):
+        return PipelineResult(
+            status=ProcessingStatus.BLOCKED,
+            message="An overlap would leave part of the text unprotected.",
+        )
+
+    for start, end, _ in sorted(model_spans):
+        if not _covers(start, end, entities_to_tokenize):
+            return PipelineResult(
+                status=ProcessingStatus.BLOCKED,
+                message="Routing would leave a local NER detection unprotected.",
+            )
+
+    masks = (
+        _supplemental_masks(text, entities_to_tokenize, supplemental)
+        if supplemental else []
+    )
+    strategy = PerDocumentStrategy(frozenset((mask.start, mask.end) for mask in masks))
 
     # --- Токенизатор ---
     tokenized_text, token_records = tokenize(
-        text, entities_to_tokenize, original_values
+        text, entities_to_tokenize, strategy=strategy
     )
 
-    # --- Манифест ---
-    fp_to_value: dict[str, str] = {
-        e.fingerprint: text[e.start:e.end] for e in entities_to_tokenize
-    }
-    manifest_values = [fp_to_value.get(r.fingerprint, "") for r in token_records]
-    manifest_entries = build_manifest(token_records, manifest_values, key)
+    # Preserve validation failures from the original protection plan.
+    validation = validate(
+        tokenized_text, financial_identifiers=detector_cfg.financial_identifiers
+    )
+    if masks and validation.status == ProcessingStatus.OK:
+        if any(mask.entity_type.value not in allowed_types for mask in masks):
+            return PipelineResult(
+                status=ProcessingStatus.BLOCKED,
+                message="Routing would leave a local NER detection unprotected.",
+            )
+        entities = sorted([*entities, *masks], key=lambda entity: entity.start)
+        entities_to_tokenize = sorted(
+            [*entities_to_tokenize, *masks], key=lambda entity: entity.start
+        )
+        tokenized_text, token_records = tokenize(
+            text, entities_to_tokenize, strategy=strategy
+        )
+        validation = validate(
+            tokenized_text, financial_identifiers=detector_cfg.financial_identifiers
+        )
 
-    # --- Валидатор ---
-    validation = validate(tokenized_text)
-
-    token_counts: dict[str, int] = {}
-    for r in token_records:
-        token_counts[r.entity_type.value] = (
-            token_counts.get(r.entity_type.value, 0) + 1
+    if financial_validation is not None and not financial_validation.accepts(
+        tokenized_text, token_records
+    ):
+        return PipelineResult(
+            status=ProcessingStatus.BLOCKED,
+            message="Financial field validation blocked preparation.",
         )
 
     if validation.status != ProcessingStatus.OK:
@@ -319,53 +454,57 @@ def prepare_pipeline(
             findings_summary=findings_summary,
         )
 
+    # --- Манифест ---
+    fp_to_value: dict[str, str] = {
+        e.fingerprint: text[e.start : e.end]
+        for e in entities_to_tokenize
+        if e.entity_type not in FINANCIAL_TYPES
+    }
+    manifest_values = [
+        text[slice(*r.source_span)]
+        if r.entity_type in FINANCIAL_TYPES and r.source_span is not None
+        else fp_to_value.get(r.fingerprint, "")
+        for r in token_records
+    ]
+    manifest_entries = build_manifest(token_records, manifest_values, key)
+    token_counts: dict[str, int] = {}
+    for record in token_records:
+        label = record.entity_type.value
+        token_counts[label] = token_counts.get(label, 0) + 1
+
     # --- Запись артефактов (только при OK) ---
     out_dir.mkdir(parents=True, exist_ok=True)
 
     timestamp = datetime.now(tz=UTC).isoformat()
 
-    # Шаг 1: атомарная запись manifest.json (через save_manifest, ADR-12)
-    try:
-        save_manifest(
-            manifest_entries, manifest_path, overwrite=overwrite
-        )
-    except FileExistsError:
-        return _collision_result(manifest_path)
-    try:
-        os.chmod(manifest_path, _MANIFEST_MODE)
-    except OSError:
-        pass  # Windows не поддерживает chmod
-
-    # Шаг 2: читаем SHA-256 из финального файла (после rename)
-    manifest_sha256 = hashlib.sha256(manifest_path.read_bytes()).hexdigest()
-
-    # Шаг 3: prompt.txt
-    try:
-        _write_atomic(
-            prompt_path, tokenized_text, overwrite=overwrite
-        )
-    except FileExistsError:
-        return _collision_result(prompt_path)
-
-    # Шаг 4: route.json с manifest_sha256 (атомарно)
+    manifest = serialize_manifest(manifest_entries).encode("utf-8")
+    manifest_sha256 = hashlib.sha256(manifest).hexdigest()
     token_count = len(token_records)
     route_data: dict[str, Any] = {
-        "format_version": ROUTE_FORMAT_VERSION,
+        "format_version": SIGNED_ROUTE_VERSION,
         "status": ProcessingStatus.OK.value,
         "timestamp": timestamp,
         "source_ref": source_ref,
-        "manifest_path": str(manifest_path),
+        "manifest_path": manifest_path.name,
         "manifest_sha256": manifest_sha256,
         "token_count": token_count,
         "token_counts_by_type": token_counts,
         "entity_count_detected": len(entities),
         "entity_count_tokenized": len(token_records),
     }
-    route_json = json.dumps(route_data, ensure_ascii=False, indent=2)
-    try:
-        _write_atomic(route_path, route_json, overwrite=overwrite)
-    except FileExistsError:
-        return _collision_result(route_path)
+    route = json.dumps(route_data, ensure_ascii=False, indent=2).encode("utf-8")
+    sidecar = sign_route(keys, route)
+    # The route remains the completion marker. Publish only the owned snapshots.
+    for path, content in (
+        (manifest_path, manifest),
+        (prompt_path, tokenized_text.encode("utf-8")),
+        (signature_path(route_path), sidecar),
+        (route_path, route),
+    ):
+        try:
+            _write_atomic(path, content, overwrite=overwrite)
+        except FileExistsError:
+            return _collision_result(path)
 
     return PipelineResult(
         status=ProcessingStatus.OK,

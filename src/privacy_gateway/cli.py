@@ -34,8 +34,9 @@ from io import StringIO
 from pathlib import Path
 from typing import Any, cast
 
+from privacy_gateway.artifact_signing import signing_profile
 from privacy_gateway.input_parser import read_input
-from privacy_gateway.keystore import KeystoreError, get_key
+from privacy_gateway.keystore import KeyNotFoundError, KeystoreError, get_key
 from privacy_gateway.models import (
     ConfigurationError,
     InputError,
@@ -44,6 +45,7 @@ from privacy_gateway.models import (
 )
 from privacy_gateway.pipeline import PipelineResult, prepare_pipeline
 from privacy_gateway.routing import load_routing_config
+from privacy_gateway.signing_keys import SigningRegistryError
 
 _DEFAULT_ENTITIES_CONFIG = Path("config.example") / "entities.yaml"
 _JSON_SCHEMA_VERSION = "1.0"
@@ -197,6 +199,20 @@ _CONFIG_RULES: tuple[_ExceptionRule, ...] = (
 )
 _KEYSTORE_RULES: tuple[_ExceptionRule, ...] = (
     _ExceptionRule(
+        SigningRegistryError,
+        3,
+        "Configuration error",
+        _MachineError(
+            "configuration_error", "configuration_error", "Invalid configuration."
+        ),
+    ),
+    _ExceptionRule(
+        KeyNotFoundError,
+        4,
+        "Key-store error",
+        _MachineError("key_not_found", "keystore_error", "Key not found."),
+    ),
+    _ExceptionRule(
         KeystoreError,
         4,
         "Key-store error",
@@ -275,7 +291,7 @@ def _build_parser() -> argparse.ArgumentParser:
         "--out",
         metavar="DIRECTORY",
         default=None,
-        help="Artifact directory (prompt.txt, route.json, manifest.json).",
+        help="Output directory for the protected prompt and signed artifacts.",
     )
     prepare_parser.add_argument(
         "--routing",
@@ -349,6 +365,19 @@ def _build_parser() -> argparse.ArgumentParser:
         ),
     )
 
+    for command in (prepare_parser, restore_parser):
+        command.add_argument(
+            "--signing-profile",
+            metavar="DIRECTORY",
+            type=Path,
+            help="Trusted signing profile directory outside the artifact workspace.",
+        )
+    restore_parser.add_argument(
+        "--legacy-unsigned",
+        action="store_true",
+        help="Explicitly restore an unsigned 1.x archive of trusted provenance.",
+    )
+
     # --- key ---
     key_parser = sub.add_parser(
         "key",
@@ -416,10 +445,9 @@ def _cmd_detect(args: argparse.Namespace) -> int:
     config_path = Path(args.config) if args.config else _DEFAULT_ENTITIES_CONFIG
     try:
         cfg = load_config(config_path)
+        entities = detect_entities(input_text.text, cfg)
     except ConfigurationError as exc:
         return _report_exception(exc, _CONFIG_RULES)
-
-    entities = detect_entities(input_text.text, cfg)
 
     result: dict[str, Any] = {
         "source": input_text.source.value,
@@ -456,9 +484,17 @@ def _cmd_prepare(args: argparse.Namespace) -> int:
     entities_config_path = Path(args.config) if args.config else None
 
     try:
+        signing_profile(args.signing_profile, out_dir)
+    except SigningRegistryError as exc:
+        return _report_exception(exc, _KEYSTORE_RULES)
+    try:
         key = get_key()
     except KeystoreError as exc:
         return _report_exception(exc, _KEYSTORE_RULES)
+    except Exception:
+        return _report_exception(
+            KeystoreError("Fernet keyring is unavailable."), _KEYSTORE_RULES
+        )
 
     source_ref: str = input_text.path.name if input_text.path else "stdin"
 
@@ -471,9 +507,10 @@ def _cmd_prepare(args: argparse.Namespace) -> int:
             out_dir=out_dir,
             overwrite=overwrite,
             entities_config_path=entities_config_path,
+            signing_profile_dir=args.signing_profile,
         )
     except Exception as exc:  # noqa: BLE001
-        return _report_exception(exc, _CONFIG_RULES)
+        return _report_exception(exc, _CONFIG_RULES + _KEYSTORE_RULES)
 
     if result.status == ProcessingStatus.OK:
         print(
@@ -511,24 +548,8 @@ def _cmd_restore(args: argparse.Namespace) -> int:
     # Порядок правил повторяет прежнюю лестницу except: строгий отказ по
     # токенам (5) проверяется раньше общей ошибки восстановления (3).
     restore_rules: tuple[_ExceptionRule, ...] = (
-        _ExceptionRule(
-            ConfigurationError,
-            3,
-            "Configuration error",
-            _MachineError(
-                "configuration_error", "configuration_error", "Invalid configuration."
-            ),
-        ),
-        _ExceptionRule(
-            KeystoreError,
-            4,
-            "Key-store error",
-            _MachineError(
-                "keystore_error",
-                "keystore_error",
-                "Key-store operation failed.",
-            ),
-        ),
+        *_CONFIG_RULES,
+        *_KEYSTORE_RULES,
         _ExceptionRule(
             RestoreStrictError,
             5,
@@ -553,6 +574,8 @@ def _cmd_restore(args: argparse.Namespace) -> int:
             route_path=route_path,
             manifest_path_override=manifest_override,
             strict=strict,
+            signing_profile_dir=args.signing_profile,
+            legacy_unsigned=args.legacy_unsigned,
         )
     except Exception as exc:  # noqa: BLE001
         return _report_exception(exc, restore_rules)
@@ -817,6 +840,7 @@ _COMMAND_FACTS: dict[str, _CommandFacts] = {
             "configuration_error",
             "input_error",
             "internal_error",
+            "key_not_found",
             "keystore_error",
             "pending",
         ),
@@ -824,6 +848,7 @@ _COMMAND_FACTS: dict[str, _CommandFacts] = {
     "restore": _CommandFacts(
         side_effects=(
             "reads_artifacts",
+            "reads_config",
             "reads_input",
             "reads_keyring",
             "writes_output",
@@ -833,6 +858,7 @@ _COMMAND_FACTS: dict[str, _CommandFacts] = {
             "configuration_error",
             "input_error",
             "internal_error",
+            "key_not_found",
             "keystore_error",
             "output_error",
             "restore_error",

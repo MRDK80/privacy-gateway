@@ -28,10 +28,7 @@ DecryptionError (из crypto.py).
 
     fsync файла и каталога НЕ выполняется: crash durability не обещается.
     Атомарна публикация одного файла, а не набора артефактов prepare.
-    Порядок публикации в pipeline не меняется (manifest.json → prompt.txt
-    → route.json; route.json содержит manifest_sha256). Коллизия
-    «существует только manifest.json» относится к #48 и здесь не
-    изменяется.
+    Порядок публикации подписанного набора в prepare определён ADR-434.
 """
 
 from __future__ import annotations
@@ -151,9 +148,13 @@ def save_manifest(
     Raises:
         OSError: Отказ создания, записи, закрытия или замены файла.
     """
-    data = [entry.to_dict() for entry in entries]
-    serialized = json.dumps(data, ensure_ascii=False, indent=2)
-    _publish_atomically(path, serialized, overwrite=overwrite)
+    _publish_atomically(path, serialize_manifest(entries), overwrite=overwrite)
+
+
+def serialize_manifest(entries: list[ManifestEntry]) -> str:
+    return json.dumps(
+        [entry.to_dict() for entry in entries], ensure_ascii=False, indent=2
+    )
 
 
 def load_manifest(path: Path, key: bytes) -> list[ManifestEntry]:
@@ -174,8 +175,13 @@ def load_manifest(path: Path, key: bytes) -> list[ManifestEntry]:
         ConfigurationError: Невалидный ключ.
         json.JSONDecodeError: Файл не является валидным JSON.
     """
-    raw = path.read_text(encoding="utf-8")
-    data = json.loads(raw)
+    return decode_manifest(path.read_bytes(), key)
+
+
+def decode_manifest(snapshot: bytes, key: bytes) -> list[ManifestEntry]:
+    data = json.loads(snapshot.decode("utf-8"))
+    if not isinstance(data, list):
+        raise ValueError("Invalid manifest record list.")
     entries: list[ManifestEntry] = []
     for item in data:
         entry = ManifestEntry.from_dict(item)

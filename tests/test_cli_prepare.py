@@ -13,6 +13,7 @@ from privacy_gateway.keystore import KeyNotFoundError
 
 
 def test_missing_keyring_key_message(
+    signing_profile: Path,
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """Отсутствующий ключ даёт exit 4 без traceback и артефактов."""
@@ -21,7 +22,9 @@ def test_missing_keyring_key_message(
     out_dir = tmp_path / "out"
     with (
         patch.object(
-            sys, "argv", ["pgw", "prepare", str(source), "--out", str(out_dir)]
+            sys, "argv",
+            ["pgw", "prepare", "--signing-profile", str(signing_profile),
+             str(source), "--out", str(out_dir)],
         ),
         patch(
             "privacy_gateway.cli.get_key",

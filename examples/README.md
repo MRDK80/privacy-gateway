@@ -6,6 +6,8 @@ Reproducible public-library examples run locally on synthetic data without
 network calls. `05_key_rotation.md` and `06_cli_round_trip.md` are command guides,
 not executable scripts; key management/rotation affects the current system keyring.
 
+Provision the local `./signing-profile` once as described in the [quickstart](../README.md).
+
 <!-- pgw-section: provider-boundary -->
 ## Safety requirements
 
@@ -192,9 +194,9 @@ pgw key status
 Commands in the scenario:
 
 ```bash
-pgw prepare request.txt --out ./work
+pgw prepare --signing-profile ./signing-profile request.txt --out ./work
 pgw key rotate
-pgw restore reply.txt --route ./work/route.json
+pgw restore --signing-profile ./signing-profile reply.txt --route ./work/route.json
 pgw key rotate
 ```
 
@@ -223,14 +225,14 @@ pgw key status
 Commands in the scenario:
 
 ```bash
-pgw prepare ./pgw_demo/request.txt --out ./pgw_demo/work
-pgw restore ./pgw_demo/reply.txt \
+pgw prepare --signing-profile ./signing-profile ./pgw_demo/request.txt --out ./pgw_demo/work
+pgw restore --signing-profile ./signing-profile ./pgw_demo/reply.txt \
   --route ./pgw_demo/work/route.json \
   --out ./pgw_demo/restored.txt
 rm -rf ./pgw_demo
 ```
 
-Exit 0: prepared three artifacts or restored output. Exit 3: collision without
+Exit 0: prepared four artifacts or restored output. Exit 3: collision without
 `--overwrite`, invalid input/configuration or argparse usage. Exit 4: unavailable
 key or disallowed backend. Exit 5: strict rejection of unknown/malformed tokens.
 Prompt/route and token reports exclude source values, restored text contains them,
@@ -238,6 +240,55 @@ strict failure publishes no output, and cleanup removes the working directory.
 The scenario makes no network calls. Isolated tests also avoid the user's home
 and real system keyring: `tests/test_examples_cli_round_trip.py` runs subprocesses
 on Linux/Windows with a test-only keystore through isolated `PYTHONPATH`.
+
+<a id="financial-identifiers-demo"></a>
+## 07_financial_identifiers.py
+
+Run the signed `prepare` → `restore` example on a synthetic Russian billing
+document and an English invoice. The example creates an isolated temporary
+detector configuration with `financial_identifiers: true`. From a developer
+checkout, use the existing signing profile and active system key described
+above. `PGW_EXAMPLE_SIGNING_PROFILE` selects a different existing profile.
+
+```bash
+python examples/07_financial_identifiers.py
+```
+
+The same executable can be verified without a real keyring or a pre-existing
+signing profile. The test uses an isolated keyring and signs real test artifacts.
+
+```bash
+pytest -q tests/test_examples_financial_identifiers.py
+```
+
+The example checks every protected line against its expected text, including
+all financial token types, the English `Russian Tax ID` field and order numbers
+whose digits also occur in a financial field. It restores the protected text
+verbatim and compares the complete decoded text, including leading zeros,
+ordinary and no-break spaces, a tab, hyphens, and letter case. Fields without
+sufficient country context stay visible. A conflicting US bank country and UK
+sort code in the same block make preparation return `BLOCKED`.
+
+| Synthetic input line | Expected protected line |
+| --- | --- |
+| `ИНН/КПП: 0173123456 / 014301009` | `ИНН/КПП: [RUINN_2] / [RUKPP_1]` |
+| `Номер заказа: 014301009` | `Номер заказа: 014301009` |
+| `Russian Tax ID: 0173123456` | `Russian Tax ID: [RUINN_1]` |
+
+Exit 0 prints exactly these checks. Exit 1 signals a failed check or a public
+API or filesystem error. The example prints only check results or the error class.
+
+```text
+ru_protection_and_restore_exact=True
+en_protection_and_restore_exact=True
+insufficient_context_unchanged=True
+conflicting_context_blocked=True
+workspace_clean=True
+```
+
+The stand-in response is local. Source and restored values, keys, protected
+artifacts and restore contexts are kept local. The temporary example workspace
+is cleaned. See the [supported fields and limits](../docs/detection.md#financial-identifiers).
 
 ## Further examples
 
