@@ -17,6 +17,9 @@ _IBAN_PRINTED = re.compile(
 )
 _NUMERIC_SEPARATORS = str.maketrans("", "", " -\u00a0")
 _IBAN_SEPARATORS = str.maketrans("", "", " \u00a0\u202f")
+# SWIFT also uses XK in BICs even though it is outside assigned ISO alpha-2.
+# https://www.procreditbank-kos.com/eng/for-you/digital-services/ebanking-dhe-transfers/
+_SWIFT_COUNTRY_CODES = ISO_ALPHA2 | {"XK"}
 _CHARACTERS = {"n": "[0-9]", "a": "[A-Z]", "c": "[A-Z0-9]"}
 _BBAN_PATTERNS = {
     code: re.compile(
@@ -102,6 +105,6 @@ def valid_foreign_value(kind: EntityType, value: str) -> bool:
                 r"[A-Za-z0-9]{4}[A-Za-z]{2}[A-Za-z0-9]{2}(?:[A-Za-z0-9]{3})?", value
             )
             is not None
-            and value[4:6].upper() in ISO_ALPHA2
+            and value[4:6].upper() in _SWIFT_COUNTRY_CODES
         )
     return False

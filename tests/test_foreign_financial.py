@@ -202,3 +202,20 @@ def test_uk_bank_country_and_space_grouping() -> None:
         ("UKACCOUNT", "00 001234"),
         ("UKSORT", "00 12\u00a034"),
     ]
+
+
+@pytest.mark.parametrize("bic", ["tstqxk2l", "0STQXK2LXXX"])
+def test_swift_bic_xk_is_replaced_and_restored(
+    bic: str, config: Path, signing_profile: Path, fernet_key: bytes
+) -> None:
+    source = f"BIC/SWIFT:\t«{bic}»\n"
+    result = prepare(source, config, signing_profile, fernet_key)
+    assert result.status == ProcessingStatus.OK
+    assert result.prompt_path and result.route_path
+    protected = result.prompt_path.read_text(encoding="utf-8")
+    assert protected == "BIC/SWIFT:\t«[SWIFTBIC_1]»\n"
+    with patch("privacy_gateway.restore.get_all_keys", return_value=[fernet_key]):
+        restored = restore_text(
+            protected, result.route_path, signing_profile_dir=signing_profile
+        )
+    assert restored.restored_text == source
