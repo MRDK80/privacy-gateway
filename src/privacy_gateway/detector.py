@@ -14,6 +14,7 @@ from typing import Any
 
 import yaml
 
+from privacy_gateway.financial import inspect_fields
 from privacy_gateway.models import (
     ConfigurationError,
     DetectedEntity,
@@ -68,6 +69,7 @@ class DetectorConfig:
     dictionary: dict[str, list[str]] = field(default_factory=dict)
     enabled_regex_types: set[str] = field(default_factory=set)
     ner_model_dir: Path | None = None
+    financial_identifiers: bool = False
 
 
 def load_config(config_path: Path) -> DetectorConfig:
@@ -119,8 +121,12 @@ def load_config(config_path: Path) -> DetectorConfig:
             raise ConfigurationError("local_ner requires a non-empty model_dir.")
         model_dir = (config_path.parent / ner["model_dir"]).absolute()
 
+    financial_identifiers = data.get("financial_identifiers", False)
+    if not isinstance(financial_identifiers, bool):
+        raise ConfigurationError("financial_identifiers must be a boolean.")
     return DetectorConfig(
-        dictionary=dictionary, enabled_regex_types=enabled, ner_model_dir=model_dir
+        dictionary=dictionary, enabled_regex_types=enabled, ner_model_dir=model_dir,
+        financial_identifiers=financial_identifiers,
     )
 
 
@@ -218,7 +224,7 @@ class _Candidate:
     end: int
     confidence: DetectionConfidence
     source: str
-    value: str  # только внутри функции; в публичную модель не попадает
+    value: str = field(repr=False)
     secret_kind: str | None = None
     priority: int = 8
 
@@ -370,8 +376,57 @@ def _resolve_overlaps(candidates: list[_Candidate]) -> list[_Candidate]:
 # Публичный API
 # ---------------------------------------------------------------------------
 
+@dataclass
+class FinancialOverlap:
+    """Records candidate-level safety constraints before overlap resolution."""
+
+    blocked_types: frozenset[str]
+    has_blocked_candidate: bool = False
+    crossing: set[tuple[int, int]] = field(default_factory=set)
+
+
+def _include_financial(
+    text: str, candidates: list[_Candidate], safety: FinancialOverlap | None,
+) -> list[_Candidate]:
+    financial = [
+        _Candidate(kind, start, end, DetectionConfidence.HIGH, "regex", text[start:end])
+        for item in inspect_fields(text) if item.valid
+        for kind, (start, end) in zip(item.types, item.spans, strict=True)
+    ]
+    if safety is not None:
+        safety.has_blocked_candidate = any(
+            item.secret_kind is not None
+            or item.entity_type.value in safety.blocked_types
+            for item in (*candidates, *financial)
+        )
+    kept = []
+    for candidate in candidates:
+        overlaps = [
+            item for item in financial
+            if candidate.start < item.end and item.start < candidate.end
+        ]
+        contained = any(
+            item.start <= candidate.start and candidate.end <= item.end
+            for item in overlaps
+        )
+        if overlaps and not contained and safety is not None:
+            safety.crossing.add((candidate.start, candidate.end))
+        if contained and candidate.secret_kind is None and (
+            candidate.source == "dictionary"
+            or candidate.entity_type in {
+                EntityType.PHONE, EntityType.DATE, EntityType.AMOUNT
+            }
+        ):
+            continue
+        kept.append(candidate)
+    return [*financial, *kept]
+
+
 def detect_entities(
-    text: str, config: DetectorConfig
+    text: str,
+    config: DetectorConfig,
+    *,
+    financial_overlap: FinancialOverlap | None = None,
 ) -> list[DetectedEntity]:
     """Обнаружить потенциально чувствительные сущности в тексте.
 
@@ -383,18 +438,24 @@ def detect_entities(
         Список DetectedEntity, отсортированный по start.
         Исходные значения в публичные модели не попадают.
     """
-    return detect_with_model_spans(text, config)[0]
+    if financial_overlap is None:
+        return detect_with_model_spans(text, config)[0]
+    return detect_with_model_spans(text, config, financial_overlap=financial_overlap)[0]
 
 
 def detect_with_model_spans(
     text: str,
     config: DetectorConfig,
     supplemental: dict[tuple[int, int, str], float] | None = None,
+    *,
+    financial_overlap: FinancialOverlap | None = None,
 ) -> tuple[list[DetectedEntity], set[tuple[int, int, str]]]:
     """Return the findings and pre-merge model spans for coverage checks."""
     candidates: list[_Candidate] = []
     candidates.extend(_collect_regex_candidates(text, config.enabled_regex_types))
     candidates.extend(_collect_dictionary_candidates(text, config.dictionary))
+    if config.financial_identifiers:
+        candidates = _include_financial(text, candidates, financial_overlap)
 
     resolved = _resolve_overlaps(candidates)
     model_spans: set[tuple[int, int, str]] = set()

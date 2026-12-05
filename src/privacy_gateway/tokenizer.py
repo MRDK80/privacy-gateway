@@ -23,6 +23,7 @@ from __future__ import annotations
 import logging
 from typing import Protocol
 
+from privacy_gateway.financial import FINANCIAL_TYPES
 from privacy_gateway.models import (
     ConfigurationError,
     DetectedEntity,
@@ -58,12 +59,18 @@ class PerDocumentStrategy:
         self._counters: dict[str, int] = {}
         self._seen: dict[str, str] = {}
         self._seen_locations: dict[str, str] = {}
+        self._financial_tokens: dict[tuple[str, str], str] = {}
 
     def assign(self, entity: DetectedEntity, value: str) -> str:  # noqa: D102
         seen = (
             self._seen_locations if entity.entity_type == EntityType.LOC else self._seen
         )
         type_key = entity.entity_type.value
+        if entity.entity_type in FINANCIAL_TYPES:
+            key = type_key, value
+            if key not in self._financial_tokens:
+                self._financial_tokens[key] = self._new_token(type_key)
+            return self._financial_tokens[key]
         if (entity.start, entity.end) in self._supplemental_spans:
             existing = seen.get(value)
             if existing is not None and existing.startswith(f"[{type_key}_"):
@@ -140,6 +147,7 @@ def tokenize(
             entity_type=entity.entity_type,
             fingerprint=entity.fingerprint,
             secret_kind=entity.secret_kind,
+            source_span=(s, e) if entity.entity_type in FINANCIAL_TYPES else None,
         )
 
     skipped_locations = [

@@ -38,6 +38,7 @@ from typing import Any
 
 import yaml
 
+from privacy_gateway.financial import FINANCIAL_TYPES
 from privacy_gateway.models import ConfigurationError, EntityType
 
 # Ключи, разрешённые на верхнем уровне конфига
@@ -70,6 +71,7 @@ _DEFAULT_TOKENIZE: list[str] = [
     EntityType.ROLE.value,
     EntityType.DEPARTMENT.value,
     EntityType.ENVIRONMENT.value,
+    *sorted(kind.value for kind in FINANCIAL_TYPES),
 ]
 
 

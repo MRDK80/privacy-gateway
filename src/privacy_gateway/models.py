@@ -30,6 +30,11 @@ class EntityType(StrEnum):
     DATE = "DATE"
     DURATION = "DURATION"
     ENVIRONMENT = "ENVIRONMENT"
+    RUINN = "RUINN"
+    RUKPP = "RUKPP"
+    RUBIK = "RUBIK"
+    RUACCOUNT = "RUACCOUNT"
+    RUCORR = "RUCORR"
 
 
 class DetectionConfidence(StrEnum):
@@ -185,6 +190,7 @@ class TokenRecord:
     entity_type: EntityType
     fingerprint: str
     secret_kind: str | None = field(default=None)
+    source_span: tuple[int, int] | None = field(default=None, repr=False, compare=False)
 
     def to_dict(self) -> dict[str, Any]:
         """Сериализовать в JSON-совместимый словарь."""
