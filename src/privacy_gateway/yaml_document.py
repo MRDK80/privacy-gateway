@@ -6,6 +6,7 @@ import re
 from collections.abc import Iterator
 
 import yaml
+from yaml.error import Mark
 from yaml.events import (
     DocumentEndEvent,
     DocumentStartEvent,
@@ -18,7 +19,7 @@ from yaml.events import (
     StreamEndEvent,
     StreamStartEvent,
 )
-from yaml.tokens import DirectiveToken
+from yaml.tokens import FlowMappingStartToken, FlowSequenceStartToken, ScalarToken
 
 from privacy_gateway.json_document import (
     MAX_JSON_BYTES,
@@ -27,6 +28,19 @@ from privacy_gateway.json_document import (
     JsonValue,
 )
 
+_YAML_11_LINE_SEPARATORS = "\x85\u2028\u2029"
+# JSON emits these unescaped, while raw YAML forbids the controls and
+# noncharacters and YAML 1.1 folds the three Unicode line separators.
+YAML_EXTRA_ESCAPES = "".join(map(chr, range(0x7F, 0xA0))) + "\u2028\u2029\ufffe\uffff"
+_UNICODE_ESCAPE = re.compile(r"\\(?:u([0-9a-fA-F]{4})|U([0-9a-fA-F]{8}))")
+_PRIVATE_RANGES = (
+    range(0xE000, 0xF900),
+    range(0xF0000, 0xFFFFE),
+    range(0x100000, 0x10FFFE),
+)
+
+_SEPARATION = "\0 \t\r\n"
+_FLOW_END = _SEPARATION + ",[]{}"
 _MAX_DEPTH = 64
 _MAX_NODES = 50_000
 _JSON_NUMBER = re.compile(r"-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?")
@@ -72,8 +86,122 @@ _ALTERNATE_WORDS = frozenset(
 )
 
 
-def _scalar(event: ScalarEvent) -> JsonValue:
-    value = event.value
+class _StructuredLoader(yaml.BaseLoader):
+    _after_quoted_scalar = False
+
+    def fetch_more_tokens(self) -> None:
+        super().fetch_more_tokens()
+        last = self.tokens[-1]
+        self._after_quoted_scalar = isinstance(last, ScalarToken) and not last.plain
+
+    def check_key(self) -> bool:
+        return self.peek(1) in _SEPARATION
+
+    def check_value(self) -> bool:
+        if not self.flow_level:
+            return self.peek(1) in _SEPARATION
+        # Quoted flow keys can be followed by a value with no spaces.
+        return self._after_quoted_scalar or self.peek(1) in _FLOW_END
+
+    def check_plain(self) -> bool:
+        if self.flow_level and self.peek() in "-?:":
+            return self.peek(1) not in _FLOW_END
+        return bool(super().check_plain())
+
+    def scan_plain(self) -> ScalarToken:
+        if not self.flow_level:
+            return super().scan_plain()
+
+        start = end = self.get_mark()
+        pieces: list[str] = []
+        separation: list[str] = []
+        while self.peek() != "#":
+            length = 0
+            while (character := self.peek(length)) not in _FLOW_END:
+                if character == ":" and self.peek(length + 1) in _FLOW_END:
+                    break
+                length += 1
+            if not length:
+                break
+            self.allow_simple_key = False
+            pieces.extend(separation)
+            pieces.append(self.prefix(length))
+            self.forward(length)
+            end = self.get_mark()
+            separation = self.scan_plain_spaces(0, start)
+            if not separation:
+                break
+        return ScalarToken("".join(pieces), True, start, end)
+
+    def scan_plain_spaces(self, indent: int, start_mark: Mark) -> list[str]:
+        length = 0
+        while self.peek(length) in " \t":
+            length += 1
+        separation = self.prefix(length)
+        self.forward(length)
+        if self.peek() in "\r\n":
+            return super().scan_plain_spaces(indent, start_mark) or []
+        return [separation] if separation else []
+
+    def scan_to_next_token(self) -> None:
+        super().scan_to_next_token()
+        while self.peek() == "\t":
+            line_start = self.pointer - self.column
+            indented = not self.buffer[line_start:self.pointer].strip(" ")
+            length = 1
+            while self.peek(length) in " \t":
+                length += 1
+            if not self.flow_level and indented and self.peek(length) not in "#\0\r\n":
+                raise DocumentError("YAML indentation must use spaces.")
+            self.forward(length)
+            super().scan_to_next_token()
+
+    def fetch_directive(self) -> None:
+        # The parser can otherwise discard reserved directives before exposing
+        # document events. Reject them as the scanner encounters them.
+        raise DocumentError("YAML directives are not supported.")
+
+    def fetch_flow_collection_start(
+        self, token_type: type[FlowMappingStartToken] | type[FlowSequenceStartToken]
+    ) -> None:
+        # The scanner itself can look ahead while resolving possible keys.
+        if self.flow_level >= _MAX_DEPTH:
+            raise DocumentError("YAML document exceeds the nesting limit.")
+        super().fetch_flow_collection_start(token_type)
+
+
+def _yaml_12_source(text: str) -> tuple[str, dict[int, str]]:
+    # PyYAML's scanner treats these characters as YAML 1.1 line breaks.
+    # Shield them with ordinary private-use scalars absent from both the
+    # source and its explicit Unicode escapes, then undo the substitution
+    # on every decoded scalar, including keys.
+    present = [character for character in _YAML_11_LINE_SEPARATORS if character in text]
+    if not present:
+        return text, {}
+    occupied = {ord(character) for character in text}
+    occupied.update(
+        int(match.group(1) or match.group(2), 16)
+        for match in _UNICODE_ESCAPE.finditer(text)
+    )
+    available = (
+        codepoint
+        for interval in _PRIVATE_RANGES
+        for codepoint in interval
+        if codepoint not in occupied
+    )
+    escapes: dict[int, str] = {}
+    original: dict[int, str] = {}
+    for character in present:
+        placeholder = next(available, None)
+        if placeholder is None:
+            raise DocumentError("YAML Unicode separators could not be decoded safely.")
+        escapes[ord(character)] = chr(placeholder)
+        original[placeholder] = character
+    return text.translate(escapes), original
+
+
+def _scalar(event: ScalarEvent, original: dict[int, str]) -> JsonValue:
+    value = event.value.translate(original)
     # Some escaped sequences reach the event as non-scalar Python Unicode.
     value.encode("utf-8")
     if event.style is not None:
@@ -98,8 +226,9 @@ def _scalar(event: ScalarEvent) -> JsonValue:
 
 
 class _DocumentBuilder:
-    def __init__(self, events: Iterator[Event]) -> None:
+    def __init__(self, events: Iterator[Event], original: dict[int, str]) -> None:
         self.events = events
+        self.original = original
         self.remaining_nodes = _MAX_NODES
 
     def parse(self) -> JsonValue:
@@ -123,7 +252,7 @@ class _DocumentBuilder:
         if event.tag is not None or event.anchor is not None:
             raise DocumentError("YAML tags and anchors are not supported.")
         if isinstance(event, ScalarEvent):
-            return _scalar(event)
+            return _scalar(event, self.original)
         if depth == _MAX_DEPTH:
             raise DocumentError("YAML document exceeds the nesting limit.")
         if isinstance(event, MappingStartEvent):
@@ -157,17 +286,11 @@ def parse_yaml_document(text: str) -> JsonValue:
             raise DocumentError("YAML input exceeds the byte limit.")
         if text.startswith("\ufeff"):
             raise DocumentError("YAML input must not start with a byte order mark.")
-        # PyYAML scans these raw code points as YAML 1.1 line breaks.
-        # Their escaped forms remain available as unambiguous scalar content.
-        if any(separator in text for separator in ("\x85", "\u2028", "\u2029")):
-            raise DocumentError("Quote and escape legacy YAML line separators.")
-        # Reserved directives may disappear from document events. Inspect tokens
-        # first and construct values only from the event stream.
-        if any(
-            isinstance(token, DirectiveToken)
-            for token in yaml.scan(text, Loader=yaml.BaseLoader)
-        ):
-            raise DocumentError("YAML directives are not supported.")
-        return _DocumentBuilder(yaml.parse(text, Loader=yaml.BaseLoader)).parse()
-    except (UnicodeError, yaml.YAMLError, RecursionError):
+        scanner_text, original = _yaml_12_source(text)
+        return _DocumentBuilder(
+            yaml.parse(scanner_text, Loader=_StructuredLoader), original
+        ).parse()
+    except DocumentError:
+        raise
+    except (ValueError, OverflowError, yaml.YAMLError, RecursionError):
         raise DocumentError("Invalid YAML document.") from None

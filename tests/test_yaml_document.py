@@ -7,6 +7,7 @@ import pytest
 
 from privacy_gateway import yaml_document
 from privacy_gateway.json_document import MAX_JSON_BYTES, DocumentError, JsonNumber
+from privacy_gateway.structured_document import serialize_structured
 from privacy_gateway.yaml_document import parse_yaml_document
 
 
@@ -43,6 +44,14 @@ def test_owner_accepted_bilingual_example() -> None:
         ("zero", "zero"),
         ("1.20", JsonNumber("1.20")),
         ("a: >-\n  Первая строка\n  second line\n", {"a": "Первая строка second line"}),
+        ("[?key, :value, a?b:c, -value]", ["?key", ":value", "a?b:c", "-value"]),
+        ('{"key" :value, :label: true}', {"key": "value", ":label": True}),
+        (
+            "a:\tfoo\tbar\nb:\n-\tfoo\n-\t[a,\tb]",
+            {"a": "foo\tbar", "b": ["foo", ["a", "b"]]},
+        ),
+        ("a: foo \t\n  bar\n", {"a": "foo bar"}),
+        ("\t# comment\na: value", {"a": "value"}),
         ("{a: {}, b: []}", {"a": {}, "b": []}),
         ('"\\U0001F600"', "😀"),
         ('{é: first, "e\\u0301": second}', {"é": "first", "e\u0301": "second"}),
@@ -61,6 +70,7 @@ def test_accepted_scalar_types_and_styles(document: str, value: object) -> None:
         "# comment\n",
         "---\n...\n",
         "a:",
+        "a:\n\tb: value",
         "-",
         "safe\n---\nsecond",
         "%YAML 1.2\n---\nsafe\n",
@@ -107,15 +117,23 @@ def test_refuses_unsupported_documents(document: str) -> None:
 
 
 @pytest.mark.parametrize("separator", ["\x85", "\u2028", "\u2029"])
-def test_raw_legacy_line_separators_do_not_silently_change_values(
-    separator: str,
-) -> None:
-    with pytest.raises(DocumentError, match="line separator"):
-        parse_yaml_document(f'"before{separator}after"')
+def test_raw_unicode_line_separators_remain_scalar_data(separator: str) -> None:
+    expected = f"before{separator}after"
+    assert parse_yaml_document(f'"{expected}"') == expected
+    assert parse_yaml_document(expected) == expected
+    assert parse_yaml_document(f'"{expected}": "\\uE000"') == {expected: "\ue000"}
 
 
 def test_escaped_legacy_line_separators_preserve_scalar_content() -> None:
     assert parse_yaml_document(r'"a\Nb\Lc\Pd"') == "a\x85b\u2028c\u2029d"
+
+
+def test_long_mapping_key_survives_flow_serialization() -> None:
+    name = "long" * 250 + "\x7f" * 10
+    tree = parse_yaml_document('? "' + "long" * 250 + r"\x7f" * 10 + '"\n: true')
+    assert tree == {name: True}
+    output = serialize_structured(tree, lambda text: (text,), "yaml")
+    assert parse_yaml_document(output) == tree
 
 
 def test_number_lexeme_does_not_depend_on_python_integer_conversion() -> None:

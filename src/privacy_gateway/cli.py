@@ -32,15 +32,15 @@ from contextvars import ContextVar
 from dataclasses import dataclass
 from io import StringIO
 from pathlib import Path
-from typing import Any, Literal, cast
+from typing import Any, cast
 
 from privacy_gateway.artifact_signing import (
-    SIGNED_JSON_ROUTE_VERSION,
+    STRUCTURED_ROUTE_FORMATS,
     read_signed_route,
     signing_profile,
 )
-from privacy_gateway.input_parser import read_input, read_json_input
-from privacy_gateway.json_document import DocumentError, parse_document
+from privacy_gateway.input_parser import read_input, read_structured_input
+from privacy_gateway.json_document import DocumentError
 from privacy_gateway.keystore import KeyNotFoundError, KeystoreError, get_key
 from privacy_gateway.models import (
     ConfigurationError,
@@ -51,6 +51,11 @@ from privacy_gateway.models import (
 from privacy_gateway.pipeline import PipelineResult, prepare_pipeline
 from privacy_gateway.routing import load_routing_config
 from privacy_gateway.signing_keys import SigningRegistryError
+from privacy_gateway.structured_document import (
+    DocumentFormat,
+    StructuredFormat,
+    parse_structured_source,
+)
 
 _DEFAULT_ENTITIES_CONFIG = Path("config.example") / "entities.yaml"
 _JSON_SCHEMA_VERSION = "1.0"
@@ -313,9 +318,9 @@ def _build_parser() -> argparse.ArgumentParser:
     prepare_parser.add_argument(
         "--input-format",
         metavar="FORMAT",
-        choices=("text", "json"),
+        choices=("text", "json", "yaml"),
         default="text",
-        help="Input format (text or json). JSON requires UTF-8 without a BOM.",
+        help="Input format. JSON and YAML require UTF-8 without a BOM.",
     )
     prepare_parser.add_argument(
         "--encoding",
@@ -473,13 +478,13 @@ def _cmd_detect(args: argparse.Namespace) -> int:
 
 def _cmd_prepare(args: argparse.Namespace) -> int:
     """Обработка команды prepare."""
-    document_format: Literal["text", "json"] = args.input_format
+    document_format: DocumentFormat = args.input_format
     try:
-        if document_format == "json":
+        if document_format != "text":
             if args.encoding and args.encoding.lower().replace("_", "-") != "utf-8":
-                raise InputError("JSON input must use UTF-8.")
-            input_text = read_json_input(args.file)
-            parse_document(input_text.text)
+                raise InputError(f"{document_format.upper()} input must use UTF-8.")
+            input_text = read_structured_input(args.file, document_format)
+            parse_structured_source(input_text.text, document_format)
         else:
             input_text = (
                 read_input(args.file, encoding=args.encoding)
@@ -554,25 +559,27 @@ def _cmd_prepare(args: argparse.Namespace) -> int:
         return 3
 
 
-def _signed_json_response_mode(
+def _signed_response_format(
     route_path: Path, profile_dir: Path | None, legacy_unsigned: bool
-) -> bool:
+) -> StructuredFormat | None:
     if legacy_unsigned:
-        return False
+        return None
     try:
         keys = signing_profile(profile_dir, route_path.parent)
         route = read_signed_route(keys, route_path)
     except (ConfigurationError, SigningRegistryError):
-        return False
-    format_version: object = route["format_version"]
-    return format_version == SIGNED_JSON_ROUTE_VERSION
+        return None
+    return STRUCTURED_ROUTE_FORMATS.get(route["format_version"])
 
 
 def _cmd_restore(args: argparse.Namespace) -> int:
     """Обработка команды restore."""
     from privacy_gateway.restore import RestoreError, restore_text, write_restored
 
-    json_file = Path(args.file).suffix.lower() == ".json"
+    response_formats: dict[str, StructuredFormat] = {
+        ".json": "json", ".yaml": "yaml", ".yml": "yaml",
+    }
+    response_format = response_formats.get(Path(args.file).suffix.lower())
     route_path = Path(args.route)
     manifest_override = Path(args.manifest) if args.manifest else None
     strict = not args.lenient
@@ -602,15 +609,19 @@ def _cmd_restore(args: argparse.Namespace) -> int:
     )
 
     try:
-        input_text = read_json_input(args.file) if json_file else read_input(args.file)
+        input_text = (
+            read_structured_input(args.file, response_format)
+            if response_format else read_input(args.file)
+        )
     except (DocumentError, InputError) as exc:
-        # The suffix only selects a reader. Classify failures as JSON restore
-        # errors only if the signature and route establish structured mode.
-        if _signed_json_response_mode(
+        # Classify structured input failures only after verifying the route.
+        signed_format = _signed_response_format(
             route_path, args.signing_profile, args.legacy_unsigned
-        ):
+        )
+        if signed_format is not None and response_format in (None, signed_format):
             return _report_exception(
-                RestoreError("Could not read the JSON response."), restore_rules
+                RestoreError(f"Could not read the {signed_format.upper()} response."),
+                restore_rules,
             )
         error = (
             exc if isinstance(exc, InputError) else InputError("Invalid input data.")
@@ -626,7 +637,7 @@ def _cmd_restore(args: argparse.Namespace) -> int:
             signing_profile_dir=args.signing_profile,
             legacy_unsigned=args.legacy_unsigned,
             response_had_bom=input_text.encoding == "utf-8-sig",
-            response_requires_json=json_file,
+            response_format=response_format,
         )
     except Exception as exc:  # noqa: BLE001
         return _report_exception(exc, restore_rules)

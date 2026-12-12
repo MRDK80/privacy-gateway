@@ -17,6 +17,7 @@ from privacy_gateway.models import (
     InputText,
     UnsupportedInputError,
 )
+from privacy_gateway.structured_document import StructuredFormat
 
 # Консервативный лимит по умолчанию — 512 КБ.
 # Значение также задаётся в config.example/safety.yaml (max_input_bytes).
@@ -53,26 +54,29 @@ def read_input(
     return _read_file(Path(source), encoding=encoding, max_bytes=max_bytes)
 
 
-def read_json_input(source: str | Path) -> InputText:
-    """Read an explicitly selected JSON document without text normalization."""
+def read_structured_input(
+    source: str | Path, document_format: StructuredFormat
+) -> InputText:
+    """Read a structured document without text normalization."""
+    label = document_format.upper()
     path = None if source == "-" else Path(source)
     try:
         if path is None:
             raw = sys.stdin.buffer.read(MAX_JSON_BYTES + 1)
         else:
             if not path.is_file():
-                raise InputError("JSON input must be a regular file.")
+                raise InputError(f"{label} input must be a regular file.")
             with path.open("rb") as stream:
                 raw = stream.read(MAX_JSON_BYTES + 1)
     except OSError:
-        raise InputError("Could not read JSON input.") from None
+        raise InputError(f"Could not read {label} input.") from None
 
     if len(raw) > MAX_JSON_BYTES:
-        raise DocumentError("JSON input exceeds the byte limit.")
+        raise DocumentError(f"{label} input exceeds the byte limit.")
     try:
         text = raw.decode("utf-8")
     except UnicodeDecodeError:
-        raise DocumentError("JSON input must use UTF-8.") from None
+        raise DocumentError(f"{label} input must use UTF-8.") from None
     return InputText(
         text=text,
         source=InputSource.STDIN if path is None else InputSource.FILE,

@@ -35,11 +35,11 @@ import tempfile
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any
 
 from privacy_gateway.artifact_signing import (
-    SIGNED_JSON_ROUTE_VERSION,
     SIGNED_ROUTE_VERSION,
+    STRUCTURED_ROUTE_FORMATS,
     sign_route,
     signature_path,
     signing_profile,
@@ -55,7 +55,7 @@ from privacy_gateway.detector import (
 )
 from privacy_gateway.financial import FINANCIAL_TYPES
 from privacy_gateway.financial_validation import FinancialValidation
-from privacy_gateway.json_document import DocumentError, JsonValue, parse_document
+from privacy_gateway.json_document import DocumentError, JsonValue
 from privacy_gateway.json_prepare import (
     ProtectedContent,
     ProtectionError,
@@ -73,6 +73,7 @@ from privacy_gateway.models import (
 )
 from privacy_gateway.publish import publish_temp
 from privacy_gateway.routing import RoutingConfig
+from privacy_gateway.structured_document import DocumentFormat, parse_structured_source
 from privacy_gateway.tokenizer import PerDocumentStrategy, tokenize
 from privacy_gateway.validator import validate
 
@@ -177,7 +178,7 @@ def prepare_pipeline(
     entities_config_path: Path | None = None,
     *,
     signing_profile_dir: Path | None = None,
-    document_format: Literal["text", "json"] = "text",
+    document_format: DocumentFormat = "text",
 ) -> PipelineResult:
     """Выполнить полный конвейер подготовки текста.
 
@@ -206,9 +207,9 @@ def prepare_pipeline(
         OSError:            Ошибка записи.
     """
     parsed: JsonValue = None
-    if document_format == "json":
+    if document_format != "text":
         try:
-            parsed = parse_document(text)
+            parsed = parse_structured_source(text, document_format)
         except DocumentError as exc:
             raise InputError(str(exc)) from None
 
@@ -256,9 +257,11 @@ def prepare_pipeline(
     except ConfigurationError:
         raise
 
-    if document_format == "json":
+    if document_format != "text":
         try:
-            content = protect_document(parsed, detector_cfg, routing_cfg)
+            content = protect_document(
+                parsed, detector_cfg, routing_cfg, document_format
+            )
         except ProtectionError as exc:
             return PipelineResult(status=exc.status, message=str(exc))
         except DocumentError as exc:
@@ -296,9 +299,13 @@ def prepare_pipeline(
         "entity_count_detected": content.detected_count,
         "entity_count_tokenized": len(token_records),
     }
-    if document_format == "json":
-        route_data["format_version"] = SIGNED_JSON_ROUTE_VERSION
-        route_data["document_format"] = "json"
+    if document_format != "text":
+        route_data["format_version"] = next(
+            version
+            for version, mode in STRUCTURED_ROUTE_FORMATS.items()
+            if mode == document_format
+        )
+        route_data["document_format"] = document_format
     route = json.dumps(route_data, ensure_ascii=False, indent=2).encode("utf-8")
     sidecar = sign_route(keys, route)
     # The route remains the completion marker. Publish only the owned snapshots.

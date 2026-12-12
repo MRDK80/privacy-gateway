@@ -96,33 +96,62 @@ def parse_document(text: str) -> JsonValue:
 
 
 def serialize_document(
-    document: JsonValue, string_parts: Callable[[str], Iterable[str]]
+    document: JsonValue,
+    string_parts: Callable[[str], Iterable[str]],
+    *,
+    extra_escapes: str = "",
 ) -> str:
     """Encode compact JSON while applying a streaming transform to string values."""
     output = StringIO()
+    _encode_document(document, string_parts, output.write, extra_escapes)
+    return output.getvalue()
+
+
+def check_serialized_size(document: JsonValue, *, extra_escapes: str) -> None:
+    """Measure compact output without building a copy of the input document."""
+    _encode_document(document, lambda text: (text,), None, extra_escapes)
+
+
+def _encode_document(
+    document: JsonValue,
+    string_parts: Callable[[str], Iterable[str]],
+    write: Callable[[str], int] | None,
+    extra_escapes: str,
+) -> None:
     remaining = MAX_JSON_BYTES
+    escapes = {ord(char): f"\\u{ord(char):04x}" for char in extra_escapes}
+    expansion = {char: 6 - len(char.encode("utf-8")) for char in extra_escapes}
+    escape_pattern = _ESCAPED_CHARACTER
+    if extra_escapes:
+        escape_pattern = re.compile(
+            f"{_ESCAPED_CHARACTER.pattern}|[{re.escape(extra_escapes)}]"
+        )
+    label = "YAML" if extra_escapes else "JSON"
 
     def reserve(size: int) -> None:
         nonlocal remaining
         if size > remaining:
-            raise DocumentError("JSON output exceeds the byte limit.")
+            raise DocumentError(f"{label} output exceeds the byte limit.")
         remaining -= size
 
     def emit_ascii(text: str) -> None:
         reserve(len(text))
-        output.write(text)
+        if write is not None:
+            write(text)
 
     def emit_string(parts: Iterable[str]) -> None:
         emit_ascii('"')
         for part in parts:
             if len(part) > remaining:
-                raise DocumentError("JSON output exceeds the byte limit.")
+                raise DocumentError(f"{label} output exceeds the byte limit.")
             encoded_size = len(part.encode("utf-8")) + sum(
-                1 if match.group() in _SHORT_ESCAPE else 5
-                for match in _ESCAPED_CHARACTER.finditer(part)
+                1 if char in _SHORT_ESCAPE else expansion.get(char, 5)
+                for char in (match.group() for match in escape_pattern.finditer(part))
             )
             reserve(encoded_size)
-            output.write(json.encoder.encode_basestring(part)[1:-1])
+            if write is not None:
+                encoded = json.encoder.encode_basestring(part)[1:-1]
+                write(encoded.translate(escapes) if escapes else encoded)
         emit_ascii('"')
 
     def emit_value(value: JsonValue) -> None:
@@ -131,6 +160,15 @@ def serialize_document(
             for index, (name, child) in enumerate(value.items()):
                 if index:
                     emit_ascii(",")
+                if extra_escapes:
+                    # An implicit YAML key may occupy at most 1,024
+                    # characters in the source, including its quotes.
+                    key_length = len(name) + 2 + sum(
+                        1 if match.group() in _SHORT_ESCAPE else 5
+                        for match in escape_pattern.finditer(name)
+                    )
+                    if key_length > 1024:
+                        emit_ascii("? ")
                 emit_string((name,))
                 emit_ascii(":")
                 emit_value(child)
@@ -154,8 +192,7 @@ def serialize_document(
     try:
         emit_value(document)
     except UnicodeError:
-        raise DocumentError("Invalid Unicode in JSON output.") from None
-    return output.getvalue()
+        raise DocumentError(f"Invalid Unicode in {label} output.") from None
 
 
 def member_names(document: JsonValue) -> Iterable[str]:
