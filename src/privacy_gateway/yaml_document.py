@@ -101,7 +101,12 @@ class _StructuredLoader(yaml.BaseLoader):
         if not self.flow_level:
             return self.peek(1) in _SEPARATION
         # Quoted flow keys can be followed by a value with no spaces.
-        return self._after_quoted_scalar or self.peek(1) in _FLOW_END
+        if self._after_quoted_scalar:
+            return True
+        following = self.peek(1)
+        if following in "[{":
+            raise DocumentError("A plain YAML key requires separation before a value.")
+        return following in _FLOW_END
 
     def check_plain(self) -> bool:
         if self.flow_level and self.peek() in "-?:":
@@ -133,17 +138,47 @@ class _StructuredLoader(yaml.BaseLoader):
                 break
         return ScalarToken("".join(pieces), True, start, end)
 
+    def _consume_line_break(self) -> bool:
+        character = self.peek()
+        if character not in "\r\n":
+            return False
+        self.forward(2 if character == "\r" and self.peek(1) == "\n" else 1)
+        return True
+
     def scan_plain_spaces(self, indent: int, start_mark: Mark) -> list[str]:
         length = 0
         while self.peek(length) in " \t":
             length += 1
         separation = self.prefix(length)
         self.forward(length)
-        if self.peek() in "\r\n":
-            return super().scan_plain_spaces(indent, start_mark) or []
-        return [separation] if separation else []
+        if not self._consume_line_break():
+            return [separation] if separation else []
+
+        self.allow_simple_key = True
+        breaks: list[str] = []
+        while True:
+            while self.peek() == " ":
+                self.forward()
+            if self.flow_level or self.column >= indent:
+                while self.peek() in " \t":
+                    self.forward()
+            if (
+                self.column == 0
+                and self.prefix(3) in ("---", "...")
+                and self.peek(3) in _SEPARATION
+            ):
+                return []
+            if not self._consume_line_break():
+                return breaks or [" "]
+            breaks.append("\n")
 
     def scan_to_next_token(self) -> None:
+        if (
+            self.peek() == "#"
+            and self.pointer > 0
+            and self.buffer[self.pointer - 1] not in _SEPARATION
+        ):
+            raise DocumentError("A YAML comment requires separation.")
         super().scan_to_next_token()
         while self.peek() == "\t":
             line_start = self.pointer - self.column
