@@ -16,7 +16,7 @@ _SHORT_ESCAPE = frozenset('"\\\b\f\n\r\t')
 
 
 class DocumentError(ValueError):
-    """JSON failed syntax, Unicode or resource validation."""
+    """A structured document failed syntax, Unicode or resource validation."""
 
 
 @dataclass(frozen=True)
