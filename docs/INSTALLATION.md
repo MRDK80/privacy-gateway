@@ -122,18 +122,20 @@ if ($LASTEXITCODE -ne 0) { throw 'doctor failed' }
 <!-- pgw-section: maintenance -->
 ## Updating and uninstalling
 
-Use variables from the corresponding installation example. Before updating, set
-`Source` to a newly verified immutable SHA or confirmed release version. Repeating
-the same SHA reinstalls that source; it does not prove a version upgrade.
-Uninstall removes the package, not keys, configuration or user files. Remove the
-remaining venv/bootstrap directories only after finishing work in those environments.
+Use the variables from the corresponding installation example. The pipx
+reinstall command uses the recorded source. To change the CLI source, uninstall
+the CLI and repeat the original install with `Source` set to the newly verified
+immutable SHA or confirmed release version. For the library, point `Source` at
+the verified target before running the upgrade command. Uninstall removes the
+package. Keys, configuration and user files stay in place.
 
 ### pipx, Linux
 
 <!-- pgw-install-smoke: maintain-cli-linux -->
 ```bash
 set -e
-"$PipxPython" -m pipx install --force --python "$Python" "$Source"
+"$PipxPython" -m pipx reinstall privacy-gateway
+"$Pgw" --describe
 "$PipxPython" -m pipx uninstall privacy-gateway
 ```
 
@@ -141,8 +143,10 @@ set -e
 
 <!-- pgw-install-smoke: maintain-cli-windows -->
 ```powershell
-& $PipxPython -m pipx install --force --python $Python $Source
+& $PipxPython -m pipx reinstall privacy-gateway
 if ($LASTEXITCODE -ne 0) { throw 'pipx reinstall failed' }
+& $Pgw --describe
+if ($LASTEXITCODE -ne 0) { throw 'describe after reinstall failed' }
 & $PipxPython -m pipx uninstall privacy-gateway
 if ($LASTEXITCODE -ne 0) { throw 'pipx uninstall failed' }
 ```
