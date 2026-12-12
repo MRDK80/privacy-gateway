@@ -123,6 +123,17 @@ def test_nonzero_installation_does_not_pass(
         docs.run_block("synthetic script", tmp_path / "run", False)
 
 
+@pytest.mark.skipif(sys.platform != "linux", reason="native Bash failure location")
+def test_linux_failure_reports_only_line_and_status(tmp_path: Path) -> None:
+    script = "echo synthetic-private-marker; true\nfalse\necho unreachable\n"
+    with pytest.raises(docs.InstallationDocsError, match=r"exit 1, line 2") as error:
+        docs.run_block(script, tmp_path / "cli", False)
+    assert "synthetic-private-marker" not in str(error.value)
+    transcript = (tmp_path / "cli" / "transcript.log").read_text()
+    assert "synthetic-private-marker" in transcript
+    assert "unreachable" not in transcript
+
+
 def test_timeout_cleans_up_and_does_not_retry(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
