@@ -21,7 +21,6 @@ import shutil
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal
 
 from privacy_gateway import context_trust as _trust
 from privacy_gateway import keystore as _keystore
@@ -37,12 +36,13 @@ from privacy_gateway.exceptions import (
     RestoreError,
     StrictTokenError,
 )
-from privacy_gateway.json_document import DocumentError, parse_document
+from privacy_gateway.json_document import DocumentError
 from privacy_gateway.models import ConfigurationError as _InternalConfigurationError
 from privacy_gateway.models import InputError as _InternalInputError
 from privacy_gateway.models import ProcessingStatus as _ProcessingStatus
 from privacy_gateway.models import RestoreStrictError as _InternalStrictError
 from privacy_gateway.signing_keys import SigningRegistryError
+from privacy_gateway.structured_document import DocumentFormat, parse_structured_source
 
 __all__ = [
     "CONTEXT_FORMAT_VERSION",
@@ -263,14 +263,14 @@ class PrivacyGateway:
         text: str,
         *,
         correlation_id: str | None = None,
-        input_format: Literal["text", "json"] = "text",
+        input_format: DocumentFormat = "text",
     ) -> PreparedPayload:
         """Prepare text for external processing.
 
         Args:
             text: Consumer input text.
             correlation_id: Optional non-sensitive identifier returned to the caller.
-            input_format: Explicit document format. JSON requires one JSON value.
+            input_format: Explicit format. JSON and YAML require one document.
 
         Returns:
             PreparedPayload with protected text and an opaque local context.
@@ -281,13 +281,13 @@ class PrivacyGateway:
             DetectionError: Fail-closed preparation; no protected payload is returned.
                 Failure cleanup follows the documented artifact-cleanup guarantees.
         """
-        if input_format not in ("text", "json"):
+        if input_format not in ("text", "json", "yaml"):
             raise ConfigurationError("Unsupported input format.")
-        if input_format == "json":
+        if input_format != "text":
             try:
-                parse_document(text)
+                parse_structured_source(text, input_format)
             except DocumentError as exc:
-                raise DetectionError("Invalid JSON input.") from exc
+                raise DetectionError(f"Invalid {input_format.upper()} input.") from exc
         routing_cfg = self._load_routing()
         handle = secrets.token_hex(16)
         workspace = self._create_workspace(handle)
@@ -320,7 +320,7 @@ class PrivacyGateway:
             raise KeyStoreError("Key is unavailable.") from exc
         except _InternalInputError as exc:
             self._remove_workspace(workspace)
-            raise DetectionError("Invalid JSON input.") from exc
+            raise DetectionError(f"Invalid {input_format.upper()} input.") from exc
         except _InternalConfigurationError as exc:
             self._remove_workspace(workspace)
             raise ConfigurationError(

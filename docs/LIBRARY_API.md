@@ -68,6 +68,20 @@ Invalid JSON or prepare input beyond the resource limits raises
 See [ADR-438](ADR-438-structured-json.md) for accepted documents, resource limits
 and protection rules.
 
+### Structured YAML
+
+Pass `input_format="yaml"` to protect one document in the
+[ADR-440 subset](ADR-440-structured-yaml.md). The authenticated local context
+selects YAML restoration. The protected document uses YAML 1.2 flow syntax
+with quoted string keys and values. With an unchanged protected response,
+restoration preserves decoded keys, list order, scalar types and exact values.
+Comments and presentation are discarded.
+
+Invalid or oversized structured input raises `DetectionError` without a
+decision status. Policy refusals use the usual decision statuses. Invalid
+YAML responses raise `RestoreError`. The CLI exposes the same explicit format
+through its command catalog.
+
 ## Immutable models
 
 | Model | Fields | Purpose |

@@ -1,4 +1,4 @@
-"""Location-aware protection and independent validation of a JSON document."""
+"""Location-aware protection and independent validation of structured data."""
 
 from __future__ import annotations
 
@@ -13,8 +13,6 @@ from privacy_gateway.json_document import (
     DocumentError,
     JsonNumber,
     JsonValue,
-    parse_document,
-    serialize_document,
 )
 from privacy_gateway.json_financial import FinancialObject, inspect_object
 from privacy_gateway.models import (
@@ -25,6 +23,11 @@ from privacy_gateway.models import (
     TokenRecord,
 )
 from privacy_gateway.routing import RoutingConfig
+from privacy_gateway.structured_document import (
+    StructuredFormat,
+    parse_structured,
+    serialize_structured,
+)
 from privacy_gateway.tokenizer import PerDocumentStrategy, tokenize
 
 _RESERVED = re.compile(r"\[[A-Za-z][A-Za-z0-9_]*_[0-9]+\]")
@@ -72,8 +75,14 @@ def _matches_substitutions(
 
 
 class _Protection:
-    def __init__(self, config: DetectorConfig, routing: RoutingConfig) -> None:
+    def __init__(
+        self,
+        config: DetectorConfig,
+        routing: RoutingConfig,
+        document_format: StructuredFormat,
+    ) -> None:
         self.config = config
+        self.label = document_format.upper()
         allowed = set(routing.tokenize_types) - set(routing.block_unconditionally)
         self.denied = frozenset(
             kind.value for kind in EntityType if kind not in allowed
@@ -89,7 +98,9 @@ class _Protection:
         self, text: str, financial: tuple[DetectedEntity, ...] = ()
     ) -> tuple[list[DetectedEntity], list[DetectedEntity]]:
         if _RESERVED.search(text):
-            raise ProtectionError("A JSON scalar contains a reserved token candidate.")
+            raise ProtectionError(
+                f"A {self.label} scalar contains a reserved token candidate."
+            )
         if not text:
             return [], []
 
@@ -106,15 +117,21 @@ class _Protection:
         if constraints.has_blocked_candidate or any(
             label in self.denied for _, _, label in model_spans | proposals.keys()
         ):
-            raise ProtectionError("A JSON scalar contains a secret or blocked finding.")
+            raise ProtectionError(
+                f"A {self.label} scalar contains a secret or blocked finding."
+            )
         if any(not 0 <= span.start < span.end <= len(text) for span in entities):
-            raise ProtectionError("A JSON scalar has invalid detection offsets.")
+            raise ProtectionError(
+                f"A {self.label} scalar has invalid detection offsets."
+            )
         if any(
             not detector.covers_span(start, end, entities)
             for start, end in required_spans
             | {(start, end) for start, end, _ in model_spans}
         ):
-            raise ProtectionError("Overlapping findings do not cover a JSON scalar.")
+            raise ProtectionError(
+                f"Overlapping findings do not cover a {self.label} scalar."
+            )
         return entities, detector.supplemental_masks(text, entities, proposals)
 
     def verify_scalar(self, text: str) -> None:
@@ -123,7 +140,7 @@ class _Protection:
         )
         if result.status != ProcessingStatus.OK:
             raise ProtectionError(
-                "Independent validation did not clear a JSON scalar.",
+                f"Independent validation did not clear a {self.label} scalar.",
                 result.status,
             )
 
@@ -134,12 +151,14 @@ class _Protection:
         for fragment in _BRACKETS.split(text):
             entities, masks = self.detect(fragment)
             if entities or masks:
-                raise ProtectionError("A JSON scalar has a residual finding.")
+                raise ProtectionError(f"A {self.label} scalar has a residual finding.")
 
     def require_unchanged(self, text: str) -> None:
         entities, masks = self.detect(text)
         if entities or masks:
-            raise ProtectionError("A JSON key or number requires a replacement.")
+            raise ProtectionError(
+                f"A {self.label} key or number requires a replacement."
+            )
 
     def protect_string(
         self, text: str, path: Path, financial: tuple[DetectedEntity, ...]
@@ -160,7 +179,7 @@ class _Protection:
             protected, records = tokenize(text, entities, strategy=self.strategy)
         except ConfigurationError:
             raise ProtectionError(
-                "Tokenization could not protect a JSON value."
+                f"Tokenization could not protect a {self.label} value."
             ) from None
 
         for record in records:
@@ -184,14 +203,16 @@ class _Protection:
                     context = inspect_object(value)
                 except DocumentError:
                     raise ProtectionError(
-                        "Financial policy blocked a JSON object."
+                        f"Financial policy blocked a {self.label} object."
                     ) from None
                 self.financial[path] = context
             protected: dict[str, JsonValue] = {}
             for name, child in value.items():
                 self.require_unchanged(name)
                 if _has_value(child) and detector.is_secret_member_name(name):
-                    raise ProtectionError("A JSON member contains a named secret.")
+                    raise ProtectionError(
+                        f"A {self.label} member contains a named secret."
+                    )
                 spans = tuple(context.entities.get(name, ())) if context else ()
                 protected[name] = self.protect(child, (*path, name), spans)
             return protected
@@ -213,16 +234,16 @@ class _Protection:
         financial: tuple[DetectedEntity, ...] = (),
     ) -> None:
         if type(source) is not type(output):
-            raise ProtectionError("JSON protection changed a value type.")
+            raise ProtectionError(f"{self.label} protection changed a value type.")
         if isinstance(source, dict) and isinstance(output, dict):
             if source.keys() != output.keys():
-                raise ProtectionError("JSON protection changed object names.")
+                raise ProtectionError(f"{self.label} protection changed object names.")
             context = self.financial.get(path)
             if context is not None:
                 records = {name: self.fields.get((*path, name), []) for name in output}
                 if not context.accepts(output, records):
                     raise ProtectionError(
-                        "Independent financial validation blocked JSON."
+                        f"Independent financial validation blocked {self.label}."
                     )
             for name, child in output.items():
                 self.verify_residual(name)
@@ -234,7 +255,9 @@ class _Protection:
                 self.verify(source[name], child, (*path, name), spans)
         elif isinstance(source, list) and isinstance(output, list):
             if len(source) != len(output):
-                raise ProtectionError("JSON protection changed an array length.")
+                raise ProtectionError(
+                    f"{self.label} protection changed an array length."
+                )
             for index, (old, new) in enumerate(zip(source, output, strict=True)):
                 self.verify(old, new, (*path, index))
         elif isinstance(source, str) and isinstance(output, str):
@@ -242,12 +265,12 @@ class _Protection:
             records_for_field = self.fields.get(path, [])
             if not _matches_substitutions(source, output, records_for_field):
                 raise ProtectionError(
-                    "JSON protection changed text outside its substitutions."
+                    f"{self.label} protection changed text outside its substitutions."
                 )
             if _BRACKETS.findall(output) != [
                 record.token for record in records_for_field
             ]:
-                raise ProtectionError("JSON output contains an unbound token.")
+                raise ProtectionError(f"{self.label} output contains an unbound token.")
             if self.config.financial_identifiers:
                 object_spans = {
                     (item.entity_type, (item.start, item.end)) for item in financial
@@ -262,21 +285,26 @@ class _Protection:
                     output, narrative_records
                 ):
                     raise ProtectionError(
-                        "Independent financial validation blocked JSON."
+                        f"Independent financial validation blocked {self.label}."
                     )
         elif source != output:
-            raise ProtectionError("JSON protection changed a non-string value.")
+            raise ProtectionError(
+                f"{self.label} protection changed a non-string value."
+            )
         elif isinstance(output, JsonNumber):
             self.verify_residual(output.lexeme)
 
 
 def protect_document(
-    source: JsonValue, config: DetectorConfig, routing: RoutingConfig
+    source: JsonValue,
+    config: DetectorConfig,
+    routing: RoutingConfig,
+    document_format: StructuredFormat = "json",
 ) -> ProtectedContent:
-    protection = _Protection(config, routing)
+    protection = _Protection(config, routing, document_format)
     protected = protection.protect(source)
-    encoded = serialize_document(protected, lambda text: (text,))
-    parsed = parse_document(encoded)
+    encoded = serialize_structured(protected, lambda text: (text,), document_format)
+    parsed = parse_structured(encoded, document_format)
     protection.verify(source, parsed)
     return ProtectedContent(
         encoded, protection.records, protection.originals, protection.detected_count
