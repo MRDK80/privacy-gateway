@@ -36,10 +36,13 @@ from privacy_gateway.exceptions import (
     RestoreError,
     StrictTokenError,
 )
+from privacy_gateway.json_document import DocumentError
 from privacy_gateway.models import ConfigurationError as _InternalConfigurationError
+from privacy_gateway.models import InputError as _InternalInputError
 from privacy_gateway.models import ProcessingStatus as _ProcessingStatus
 from privacy_gateway.models import RestoreStrictError as _InternalStrictError
 from privacy_gateway.signing_keys import SigningRegistryError
+from privacy_gateway.structured_document import DocumentFormat, parse_structured_source
 
 __all__ = [
     "CONTEXT_FORMAT_VERSION",
@@ -260,12 +263,14 @@ class PrivacyGateway:
         text: str,
         *,
         correlation_id: str | None = None,
+        input_format: DocumentFormat = "text",
     ) -> PreparedPayload:
         """Prepare text for external processing.
 
         Args:
             text: Consumer input text.
             correlation_id: Optional non-sensitive identifier returned to the caller.
+            input_format: Explicit format. JSON and YAML require one document.
 
         Returns:
             PreparedPayload with protected text and an opaque local context.
@@ -276,6 +281,13 @@ class PrivacyGateway:
             DetectionError: Fail-closed preparation; no protected payload is returned.
                 Failure cleanup follows the documented artifact-cleanup guarantees.
         """
+        if input_format not in ("text", "json", "yaml"):
+            raise ConfigurationError("Unsupported input format.")
+        if input_format != "text":
+            try:
+                parse_structured_source(text, input_format)
+            except DocumentError as exc:
+                raise DetectionError(f"Invalid {input_format.upper()} input.") from exc
         routing_cfg = self._load_routing()
         handle = secrets.token_hex(16)
         workspace = self._create_workspace(handle)
@@ -298,6 +310,7 @@ class PrivacyGateway:
                 overwrite=False,
                 signing_profile_dir=self._config.signing_profile_dir,
                 entities_config_path=self._config.entities_config_path,
+                document_format=input_format,
             )
         except SigningRegistryError as exc:
             self._remove_workspace(workspace)
@@ -305,6 +318,9 @@ class PrivacyGateway:
         except _keystore.KeystoreError as exc:
             self._remove_workspace(workspace)
             raise KeyStoreError("Key is unavailable.") from exc
+        except _InternalInputError as exc:
+            self._remove_workspace(workspace)
+            raise DetectionError(f"Invalid {input_format.upper()} input.") from exc
         except _InternalConfigurationError as exc:
             self._remove_workspace(workspace)
             raise ConfigurationError(

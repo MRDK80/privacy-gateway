@@ -54,6 +54,34 @@ key material or restored text. Pseudonymization is reversible, not anonymity;
 application error handling (for example `finally`); the sketch does not guarantee
 cleanup after exceptions. There is no `PrivacyGateway` context-manager API.
 
+### Structured JSON
+
+Pass `input_format="json"` to `gateway.prepare` to protect one JSON value.
+`prepared.text` then contains a valid protected JSON document. The authenticated
+local context selects structured JSON on `restore`. Returning the protected
+document unchanged restores the original structure, scalar types, exact numbers
+and decoded string values. The default `input_format="text"` uses plain text.
+
+Invalid JSON or prepare input beyond the resource limits raises
+`DetectionError` without a decision status. Policy refusals use the usual
+`BLOCKED` or `PENDING` status. Invalid JSON responses raise `RestoreError`.
+See [ADR-438](ADR-438-structured-json.md) for accepted documents, resource limits
+and protection rules.
+
+### Structured YAML
+
+Pass `input_format="yaml"` to protect one document in the
+[ADR-440 subset](ADR-440-structured-yaml.md). The authenticated local context
+selects YAML restoration. The protected document uses YAML 1.2 flow syntax
+with quoted string keys and values. With an unchanged protected response,
+restoration preserves decoded keys, list order, scalar types and exact values.
+Comments and presentation are discarded.
+
+Invalid or oversized structured input raises `DetectionError` without a
+decision status. Policy refusals use the usual decision statuses. Invalid
+YAML responses raise `RestoreError`. The CLI exposes the same explicit format
+through its command catalog.
+
 ## Immutable models
 
 | Model | Fields | Purpose |

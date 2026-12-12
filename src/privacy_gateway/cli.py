@@ -34,8 +34,13 @@ from io import StringIO
 from pathlib import Path
 from typing import Any, cast
 
-from privacy_gateway.artifact_signing import signing_profile
-from privacy_gateway.input_parser import read_input
+from privacy_gateway.artifact_signing import (
+    STRUCTURED_ROUTE_FORMATS,
+    read_signed_route,
+    signing_profile,
+)
+from privacy_gateway.input_parser import read_input, read_structured_input
+from privacy_gateway.json_document import DocumentError
 from privacy_gateway.keystore import KeyNotFoundError, KeystoreError, get_key
 from privacy_gateway.models import (
     ConfigurationError,
@@ -46,6 +51,11 @@ from privacy_gateway.models import (
 from privacy_gateway.pipeline import PipelineResult, prepare_pipeline
 from privacy_gateway.routing import load_routing_config
 from privacy_gateway.signing_keys import SigningRegistryError
+from privacy_gateway.structured_document import (
+    DocumentFormat,
+    StructuredFormat,
+    parse_structured_source,
+)
 
 _DEFAULT_ENTITIES_CONFIG = Path("config.example") / "entities.yaml"
 _JSON_SCHEMA_VERSION = "1.0"
@@ -306,6 +316,13 @@ def _build_parser() -> argparse.ArgumentParser:
         help=("Path to detector entities.yaml. Default: config.example/entities.yaml."),
     )
     prepare_parser.add_argument(
+        "--input-format",
+        metavar="FORMAT",
+        choices=("text", "json", "yaml"),
+        default="text",
+        help="Input format. JSON and YAML require UTF-8 without a BOM.",
+    )
+    prepare_parser.add_argument(
         "--encoding",
         metavar="ENC",
         default=None,
@@ -461,12 +478,21 @@ def _cmd_detect(args: argparse.Namespace) -> int:
 
 def _cmd_prepare(args: argparse.Namespace) -> int:
     """Обработка команды prepare."""
+    document_format: DocumentFormat = args.input_format
     try:
-        input_text = (
-            read_input(args.file, encoding=args.encoding)
-            if args.encoding
-            else read_input(args.file)
-        )
+        if document_format != "text":
+            if args.encoding and args.encoding.lower().replace("_", "-") != "utf-8":
+                raise InputError(f"{document_format.upper()} input must use UTF-8.")
+            input_text = read_structured_input(args.file, document_format)
+            parse_structured_source(input_text.text, document_format)
+        else:
+            input_text = (
+                read_input(args.file, encoding=args.encoding)
+                if args.encoding
+                else read_input(args.file)
+            )
+    except DocumentError as exc:
+        return _report_exception(InputError(str(exc)), _INPUT_RULES)
     except InputError as exc:
         return _report_exception(exc, _INPUT_RULES)
 
@@ -508,9 +534,10 @@ def _cmd_prepare(args: argparse.Namespace) -> int:
             overwrite=overwrite,
             entities_config_path=entities_config_path,
             signing_profile_dir=args.signing_profile,
+            document_format=document_format,
         )
     except Exception as exc:  # noqa: BLE001
-        return _report_exception(exc, _CONFIG_RULES + _KEYSTORE_RULES)
+        return _report_exception(exc, _INPUT_RULES + _CONFIG_RULES + _KEYSTORE_RULES)
 
     if result.status == ProcessingStatus.OK:
         print(
@@ -532,15 +559,27 @@ def _cmd_prepare(args: argparse.Namespace) -> int:
         return 3
 
 
+def _signed_response_format(
+    route_path: Path, profile_dir: Path | None, legacy_unsigned: bool
+) -> StructuredFormat | None:
+    if legacy_unsigned:
+        return None
+    try:
+        keys = signing_profile(profile_dir, route_path.parent)
+        route = read_signed_route(keys, route_path)
+    except (ConfigurationError, SigningRegistryError):
+        return None
+    return STRUCTURED_ROUTE_FORMATS.get(route["format_version"])
+
+
 def _cmd_restore(args: argparse.Namespace) -> int:
     """Обработка команды restore."""
     from privacy_gateway.restore import RestoreError, restore_text, write_restored
 
-    try:
-        input_text = read_input(args.file)
-    except InputError as exc:
-        return _report_exception(exc, _LLM_INPUT_RULES)
-
+    response_formats: dict[str, StructuredFormat] = {
+        ".json": "json", ".yaml": "yaml", ".yml": "yaml",
+    }
+    response_format = response_formats.get(Path(args.file).suffix.lower())
     route_path = Path(args.route)
     manifest_override = Path(args.manifest) if args.manifest else None
     strict = not args.lenient
@@ -548,6 +587,7 @@ def _cmd_restore(args: argparse.Namespace) -> int:
     # Порядок правил повторяет прежнюю лестницу except: строгий отказ по
     # токенам (5) проверяется раньше общей ошибки восстановления (3).
     restore_rules: tuple[_ExceptionRule, ...] = (
+        *_LLM_INPUT_RULES,
         *_CONFIG_RULES,
         *_KEYSTORE_RULES,
         _ExceptionRule(
@@ -569,6 +609,26 @@ def _cmd_restore(args: argparse.Namespace) -> int:
     )
 
     try:
+        input_text = (
+            read_structured_input(args.file, response_format)
+            if response_format else read_input(args.file)
+        )
+    except (DocumentError, InputError) as exc:
+        # Classify structured input failures only after verifying the route.
+        signed_format = _signed_response_format(
+            route_path, args.signing_profile, args.legacy_unsigned
+        )
+        if signed_format is not None and response_format in (None, signed_format):
+            return _report_exception(
+                RestoreError(f"Could not read the {signed_format.upper()} response."),
+                restore_rules,
+            )
+        error = (
+            exc if isinstance(exc, InputError) else InputError("Invalid input data.")
+        )
+        return _report_exception(error, _LLM_INPUT_RULES)
+
+    try:
         result = restore_text(
             llm_response=input_text.text,
             route_path=route_path,
@@ -576,6 +636,8 @@ def _cmd_restore(args: argparse.Namespace) -> int:
             strict=strict,
             signing_profile_dir=args.signing_profile,
             legacy_unsigned=args.legacy_unsigned,
+            response_had_bom=input_text.encoding == "utf-8-sig",
+            response_format=response_format,
         )
     except Exception as exc:  # noqa: BLE001
         return _report_exception(exc, restore_rules)
@@ -596,13 +658,13 @@ def _cmd_restore(args: argparse.Namespace) -> int:
         )
     if result.tokens_unknown_count:
         report_lines.append(
-            f"  Unknown tokens: {result.tokens_unknown_count} "
-            f"({sorted(result.tokens_unknown)})"
+            f"  Unknown tokens: {result.tokens_unknown_count}"
+            + (f" ({sorted(result.tokens_unknown)})" if result.tokens_unknown else "")
         )
     if result.tokens_malformed_count:
         report_lines.append(
-            f"  Malformed candidates: {result.tokens_malformed_count} "
-            f"({result.tokens_malformed})"
+            f"  Malformed candidates: {result.tokens_malformed_count}"
+            + (f" ({result.tokens_malformed})" if result.tokens_malformed else "")
         )
     if result.tokens_duplicated:
         report_lines.append(
@@ -766,6 +828,7 @@ _METAVAR_TYPES: dict[str, str] = {
     "ROUTING_YAML": "path",
     "ENTITIES_CONFIG": "path",
     "ENC": "string",
+    "FORMAT": "string",
 }
 
 _CLI_LEVEL_MACHINE_ERROR_CODES: tuple[str, ...] = (

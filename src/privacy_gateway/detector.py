@@ -8,7 +8,9 @@
 from __future__ import annotations
 
 import re
+from bisect import bisect_left, bisect_right
 from dataclasses import dataclass, field
+from itertools import accumulate
 from pathlib import Path
 from typing import Any
 
@@ -212,6 +214,13 @@ _SECRET_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     )),
 ]
 
+def is_secret_member_name(name: str) -> bool:
+    """Apply the detector's named-secret rules to one decoded member name."""
+    # The marker supplies the presence of a value, never the value itself.
+    marker = f"{name}: x"
+    return any(pattern.search(marker) for _, pattern in _SECRET_PATTERNS)
+
+
 
 # ---------------------------------------------------------------------------
 # Внутренний кандидат перед разрешением перекрытий
@@ -301,6 +310,14 @@ def _collect_dictionary_candidates(
     """Собрать кандидатов из словарных сущностей."""
     candidates: list[_Candidate] = []
     text_lower = text.lower()
+    # Unicode lowercasing can expand one original character. Keep every
+    # replacement aligned with the decoded source, including partial matches
+    # inside an expanded lowercase character.
+    boundaries = (
+        list(accumulate((len(char.lower()) for char in text), initial=0))
+        if len(text_lower) != len(text)
+        else None
+    )
 
     _DICT_TYPE_MAP: dict[str, EntityType] = {
         "PERSON": EntityType.PERSON,
@@ -325,15 +342,19 @@ def _collect_dictionary_candidates(
                 idx = text_lower.find(val_lower, start)
                 if idx == -1:
                     break
-                end = idx + len(value)
+                limit = idx + len(val_lower)
+                left, right = idx, limit
+                if boundaries is not None:
+                    left = bisect_right(boundaries, idx) - 1
+                    right = bisect_left(boundaries, limit)
                 candidates.append(
                     _Candidate(
                         entity_type=etype,
-                        start=idx,
-                        end=end,
+                        start=left,
+                        end=right,
                         confidence=DetectionConfidence.MEDIUM,
                         source="dictionary",
-                        value=text[idx:end],
+                        value=text[left:right],
                         priority=8,
                     )
                 )
@@ -383,21 +404,30 @@ class FinancialOverlap:
     blocked_types: frozenset[str]
     has_blocked_candidate: bool = False
     crossing: set[tuple[int, int]] = field(default_factory=set)
+    required_spans: set[tuple[int, int]] | None = None
 
 
 def _include_financial(
-    text: str, candidates: list[_Candidate], safety: FinancialOverlap | None,
+    text: str,
+    candidates: list[_Candidate],
+    safety: FinancialOverlap | None,
+    structured_financial: tuple[DetectedEntity, ...] = (),
 ) -> list[_Candidate]:
     financial = [
         _Candidate(kind, start, end, DetectionConfidence.HIGH, "regex", text[start:end])
         for item in inspect_fields(text) if item.valid
         for kind, (start, end) in zip(item.types, item.spans, strict=True)
     ]
+    financial.extend(
+        _Candidate(
+            entity.entity_type, entity.start, entity.end, entity.confidence,
+            entity.source, text[entity.start:entity.end],
+        )
+        for entity in structured_financial
+    )
     if safety is not None:
-        safety.has_blocked_candidate = any(
-            item.secret_kind is not None
-            or item.entity_type.value in safety.blocked_types
-            for item in (*candidates, *financial)
+        safety.has_blocked_candidate |= any(
+            item.entity_type.value in safety.blocked_types for item in financial
         )
     kept = []
     for candidate in candidates:
@@ -449,14 +479,31 @@ def detect_with_model_spans(
     supplemental: dict[tuple[int, int, str], float] | None = None,
     *,
     financial_overlap: FinancialOverlap | None = None,
+    structured_financial: tuple[DetectedEntity, ...] = (),
 ) -> tuple[list[DetectedEntity], set[tuple[int, int, str]]]:
     """Return the findings and pre-merge model spans for coverage checks."""
     candidates: list[_Candidate] = []
     candidates.extend(_collect_regex_candidates(text, config.enabled_regex_types))
     candidates.extend(_collect_dictionary_candidates(text, config.dictionary))
+    if financial_overlap is not None:
+        if financial_overlap.required_spans is not None:
+            financial_overlap.required_spans.update(
+                (candidate.start, candidate.end) for candidate in candidates
+            )
+        financial_overlap.has_blocked_candidate = any(
+            item.secret_kind is not None
+            or item.entity_type.value in financial_overlap.blocked_types
+            for item in candidates
+        )
     if config.financial_identifiers:
-        candidates = _include_financial(text, candidates, financial_overlap)
+        candidates = _include_financial(
+            text, candidates, financial_overlap, structured_financial
+        )
 
+    if financial_overlap is not None and financial_overlap.required_spans is not None:
+        financial_overlap.required_spans.update(
+            (candidate.start, candidate.end) for candidate in candidates
+        )
     resolved = _resolve_overlaps(candidates)
     model_spans: set[tuple[int, int, str]] = set()
     if config.ner_model_dir is not None:
@@ -492,3 +539,52 @@ def detect_with_model_spans(
         )
 
     return result, model_spans
+
+
+def covers_span(start: int, end: int, entities: list[DetectedEntity]) -> bool:
+    covered = start
+    for item in entities:
+        if covered >= end or item.start > covered:
+            break
+        covered = max(covered, item.end)
+    return covered >= end
+
+
+def supplemental_masks(
+    text: str,
+    entities: list[DetectedEntity],
+    proposals: dict[tuple[int, int, str], float],
+) -> list[DetectedEntity]:
+    covered = [(entity.start, entity.end) for entity in entities]
+    masks = []
+    for start, end, label in sorted(
+        proposals, key=lambda span: (-proposals[span], span[0] - span[1], span)
+    ):
+        gaps = []
+        cursor = start
+        for left, right in covered:
+            if right <= cursor:
+                continue
+            if left >= end:
+                break
+            if left > cursor:
+                gaps.append((cursor, left))
+            cursor = max(cursor, right)
+            if cursor >= end:
+                break
+        if cursor < end:
+            gaps.append((cursor, end))
+        for left, right in gaps:
+            masks.append(
+                DetectedEntity(
+                    EntityType(label),
+                    left,
+                    right,
+                    DetectionConfidence.MEDIUM,
+                    "ner",
+                    _safe_fingerprint(text[left:right]),
+                )
+            )
+        if gaps:
+            covered = sorted([*covered, *gaps])
+    return masks

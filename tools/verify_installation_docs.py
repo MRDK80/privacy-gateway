@@ -128,10 +128,36 @@ def stop_tree(process: subprocess.Popen[str], windows: bool) -> str:
     return outcome
 
 
+def failure_details(output: str, returncode: int) -> str:
+    """Summarize failure without publishing a child transcript."""
+    details = [f"exit {returncode}"]
+    lines = re.findall(r"^PGW_FAILURE_LINE=([1-9][0-9]{0,5})$", output, re.MULTILINE)
+    if lines:
+        details.append(f"line {lines[-1]}")
+    error_types = (
+        ("rpc failed", "Git transport failure"),
+        ("could not resolve host", "Git host resolution failure"),
+        ("couldn't find remote ref", "Git source ref unavailable"),
+        ("no matching distribution found", "package resolution failure"),
+        ("failed to build", "package build failure"),
+        ("summary: failure", "doctor check failed"),
+        ("externally-managed-environment", "externally managed Python"),
+        ("no module named", "Python import failure"),
+        ("command not found", "command unavailable"),
+        ("permission denied", "permission error"),
+    )
+    lowered = output.lower()
+    details.extend(reason for marker, reason in error_types if marker in lowered)
+    return ", ".join(details)
+
+
 def run_block(script: str, directory: Path, windows: bool) -> None:
     directory.mkdir(parents=True)
     suffix = ".ps1" if windows else ".sh"
     path = directory / ("installation" + suffix)
+    if not windows:
+        script = """trap 'printf "PGW_FAILURE_LINE=%s\\n" "$((LINENO - 1))"' ERR
+""" + script
     path.write_text(script, encoding="utf-8")
     executable = shutil.which("pwsh" if windows else "bash")
     if executable is None:
@@ -168,7 +194,8 @@ def run_block(script: str, directory: Path, windows: bool) -> None:
     (directory / "transcript.log").write_text(output, encoding="utf-8")
     if process.returncode:
         raise InstallationDocsError(
-            "documented installer command failed; see transcript"
+            "documented installer command failed "
+            f"({failure_details(output, process.returncode)})"
         )
 
 
@@ -181,7 +208,10 @@ def verify(document: Path, root: Path) -> None:
         script = (
             blocks[f"{kind}-{platform}"] + "\n" + blocks[f"maintain-{kind}-{platform}"]
         )
-        run_block(script, root / kind, platform == "windows")
+        try:
+            run_block(script, root / kind, platform == "windows")
+        except InstallationDocsError as exc:
+            raise InstallationDocsError(f"{kind}/{platform}: {exc}") from None
         print(
             f"documented {kind}/{platform}: install, checks, reinstall, uninstall PASS"
         )

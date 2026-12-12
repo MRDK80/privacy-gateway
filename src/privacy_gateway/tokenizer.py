@@ -61,6 +61,10 @@ class PerDocumentStrategy:
         self._seen_locations: dict[str, str] = {}
         self._financial_tokens: dict[tuple[str, str], str] = {}
 
+    def set_supplemental_spans(self, spans: frozenset[tuple[int, int]]) -> None:
+        """Switch scalar-local offsets while retaining the document token map."""
+        self._supplemental_spans = spans
+
     def assign(self, entity: DetectedEntity, value: str) -> str:  # noqa: D102
         seen = (
             self._seen_locations if entity.entity_type == EntityType.LOC else self._seen
@@ -147,7 +151,7 @@ def tokenize(
             entity_type=entity.entity_type,
             fingerprint=entity.fingerprint,
             secret_kind=entity.secret_kind,
-            source_span=(s, e) if entity.entity_type in FINANCIAL_TYPES else None,
+            source_span=(s, e),
         )
 
     skipped_locations = [

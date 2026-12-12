@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 
 from privacy_gateway.international_financial import (
@@ -268,7 +268,7 @@ def _paired_spans(field: Field, value: str) -> tuple[tuple[int, int], ...]:
 
 
 def _classify(
-    text: str,
+    value: str,
     field: Field,
     tax: set[str],
     bank: set[str],
@@ -276,7 +276,6 @@ def _classify(
     ambiguous: set[str],
 ) -> FinancialField | None:
     label = field.label
-    value = text[field.start : field.end]
     span = ((field.start, field.end),)
     tax_conflict = bool(tax - {"ru"})
     bank_conflict = bool(bank - {"ru"})
@@ -284,8 +283,13 @@ def _classify(
         spans = _paired_spans(field, value)
         valid = bool(spans) and all(
             (
-                _valid_inn(text[slice(*spans[0])], (10,)),
-                _valid_kpp(text[slice(*spans[1])]),
+                _valid_inn(
+                    value[spans[0][0] - field.start : spans[0][1] - field.start],
+                    (10,),
+                ),
+                _valid_kpp(
+                    value[spans[1][0] - field.start : spans[1][1] - field.start]
+                ),
             )
         )
         return FinancialField(
@@ -334,47 +338,88 @@ def _classify(
     return None
 
 
+def _classify_group(
+    fields: Sequence[tuple[Field, str]],
+) -> Iterator[tuple[int, FinancialField]]:
+    tax: set[str] = set()
+    bank: set[str] = set()
+    biks: set[str] = set()
+    routing_numbers: set[str] = set()
+    sort_codes: set[str] = set()
+    for field, value in fields:
+        if field.label in _TAX_CUE:
+            tax.add(_country(value))
+        elif field.label in _BANK_CUE:
+            bank.add(_country(value))
+        elif field.label in _BIK and _valid_bik(value):
+            biks.add(value)
+        elif field.label in _ABA:
+            if (routing := aba_number(value)) is not None:
+                routing_numbers.add(routing)
+        elif field.label in _SORT:
+            if (sorting := sort_code(value)) is not None:
+                sort_codes.add(sorting)
+    foreign_cues = {"us": routing_numbers, "gb": sort_codes}
+    ambiguous = {
+        country
+        for country, values in foreign_cues.items()
+        if len(values) > 1 and country not in bank
+    }
+    bank.update(country for country, values in foreign_cues.items() if values)
+    if biks:
+        bank.add("ru")
+    if "ru" in bank:
+        biks.update(
+            value
+            for field, value in fields
+            if field.label == "bic" and _valid_bik(value)
+        )
+    for position, (field, value) in enumerate(fields):
+        result = _classify(value, field, tax, bank, biks, ambiguous)
+        if result is not None:
+            yield position, result
+
+
 def inspect_fields(text: str) -> Iterator[FinancialField]:
     """Independently interpret labelled source fields, including invalid ones."""
-    groups: dict[int, list[Field]] = {}
+    groups: dict[int, list[tuple[Field, str]]] = {}
     for field in _fields(text):
-        groups.setdefault(field.block, []).append(field)
+        value = text[field.start : field.end]
+        groups.setdefault(field.block, []).append((field, value))
     for fields in groups.values():
-        tax = set()
-        bank = set()
-        biks = set()
-        routing_numbers: set[str] = set()
-        sort_codes: set[str] = set()
-        for field in fields:
-            value = text[field.start : field.end]
-            if field.label in _TAX_CUE:
-                tax.add(_country(value))
-            elif field.label in _BANK_CUE:
-                bank.add(_country(value))
-            elif field.label in _BIK and _valid_bik(value):
-                biks.add(value)
-            elif field.label in _ABA:
-                if (routing := aba_number(value)) is not None:
-                    routing_numbers.add(routing)
-            elif field.label in _SORT:
-                if (sorting := sort_code(value)) is not None:
-                    sort_codes.add(sorting)
-        foreign_cues = {"us": routing_numbers, "gb": sort_codes}
-        ambiguous = {
-            country
-            for country, values in foreign_cues.items()
-            if len(values) > 1 and country not in bank
-        }
-        bank.update(country for country, values in foreign_cues.items() if values)
-        if biks:
-            bank.add("ru")
-        if "ru" in bank:
-            biks.update(
-                text[field.start : field.end]
-                for field in fields
-                if field.label == "bic" and _valid_bik(text[field.start : field.end])
-            )
-        for field in fields:
-            result = _classify(text, field, tax, bank, biks, ambiguous)
-            if result is not None:
-                yield result
+        for _, result in _classify_group(fields):
+            yield result
+
+
+def _member_field(label: str, value: str) -> Field:
+    prefix = _PREFIX.match(value)
+    assert prefix is not None
+    start = prefix.end()
+    end = max(start, len(value.rstrip(_TRAILING + "\t")))
+    if (
+        end - start >= 2
+        and value[start] in _WRAPPERS
+        and value[end - 1] == _WRAPPERS[value[start]]
+    ):
+        inner = value[start + 1 : end - 1]
+        start += 1 + len(inner) - len(inner.lstrip(" \t\u00a0"))
+        end -= 1 + len(inner) - len(inner.rstrip(" \t\u00a0"))
+    return Field(label, 0, start, max(start, end))
+
+
+def inspect_members(
+    members: dict[str, str | None],
+) -> Iterator[tuple[str, FinancialField]]:
+    """Apply detector field rules to decoded sibling names and complete values."""
+    names: list[str] = []
+    fields: list[tuple[Field, str]] = []
+    for name, value in members.items():
+        label = name.strip(" \t\u00a0").removesuffix("№").rstrip(" \t\u00a0").casefold()
+        if label not in _LABELS:
+            continue
+        scalar = value if value is not None else ""
+        field = _member_field(label, scalar)
+        fields.append((field, scalar[field.start : field.end]))
+        names.append(name)
+    for position, result in _classify_group(fields):
+        yield names[position], result

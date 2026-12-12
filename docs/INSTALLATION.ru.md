@@ -3,7 +3,7 @@
 [English](INSTALLATION.md) | [Русский](INSTALLATION.ru.md)
 
 Translation of: INSTALLATION.md  
-Reviewed against commit: 1b7ae9c5b4ebf29fc591b92a10a001bf41562f65
+Reviewed against commit: 87b3580af9f3e3c9867275c32111bad184fb7348
 Translation status: current
 
 Поддерживаются Python 3.11 и 3.12 на Linux и Windows. Проверьте версию
@@ -127,19 +127,20 @@ if ($LASTEXITCODE -ne 0) { throw 'doctor failed' }
 <!-- pgw-section: maintenance -->
 ## Обновление и удаление
 
-Команды ниже используют переменные соответствующего installation-примера.
-Для обновления сначала задайте `Source` новым проверенным immutable SHA или
-подтверждённой release-версией. Повтор с тем же SHA только переустанавливает
-тот же source и не доказывает обновление версии. Uninstall удаляет пакет,
-а не конфигурации, ключи или пользовательские файлы. Остальные файлы venv
-и bootstrap можно удалить после завершения работы из этих окружений.
+Команды ниже используют переменные соответствующего примера установки.
+При переустановке pipx использует записанный источник. Чтобы сменить источник
+CLI, удалите CLI и повторите исходную установку, указав в `Source` новый
+проверенный SHA или подтверждённую версию релиза. Для обновления библиотеки
+задайте проверенный источник в `Source` перед командой обновления. Удаление
+затрагивает пакет. Ключи, конфигурация и пользовательские файлы сохраняются.
 
 ### pipx, Linux
 
 <!-- pgw-install-smoke: maintain-cli-linux -->
 ```bash
 set -e
-"$PipxPython" -m pipx install --force --python "$Python" "$Source"
+"$PipxPython" -m pipx reinstall privacy-gateway
+"$Pgw" --describe
 "$PipxPython" -m pipx uninstall privacy-gateway
 ```
 
@@ -147,8 +148,10 @@ set -e
 
 <!-- pgw-install-smoke: maintain-cli-windows -->
 ```powershell
-& $PipxPython -m pipx install --force --python $Python $Source
+& $PipxPython -m pipx reinstall privacy-gateway
 if ($LASTEXITCODE -ne 0) { throw 'pipx reinstall failed' }
+& $Pgw --describe
+if ($LASTEXITCODE -ne 0) { throw 'describe after reinstall failed' }
 & $PipxPython -m pipx uninstall privacy-gateway
 if ($LASTEXITCODE -ne 0) { throw 'pipx uninstall failed' }
 ```

@@ -6,7 +6,7 @@ import hashlib
 import json
 import re
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from privacy_gateway.models import ConfigurationError
 from privacy_gateway.signing_keys import (
@@ -15,7 +15,16 @@ from privacy_gateway.signing_keys import (
     SigningRegistryError,
 )
 
+if TYPE_CHECKING:
+    from privacy_gateway.structured_document import StructuredFormat
+
 SIGNED_ROUTE_VERSION = "2.0"
+SIGNED_JSON_ROUTE_VERSION = "2.1"
+SIGNED_YAML_ROUTE_VERSION = "2.2"
+STRUCTURED_ROUTE_FORMATS: dict[str, StructuredFormat] = {
+    SIGNED_JSON_ROUTE_VERSION: "json",
+    SIGNED_YAML_ROUTE_VERSION: "yaml",
+}
 _HEADER_PREFIX = b"PGWS\x01"
 _DOMAIN = b"PrivacyGateway/route-manifest-signature\x00"
 _KEY_ID_SIZE = 32
@@ -73,9 +82,17 @@ def read_signed_route(keys: SigningKeys, route_path: Path) -> dict[str, Any]:
         kid = sidecar[len(_HEADER_PREFIX):_HEADER_SIZE]
         keys.verify(kid, _message(kid, route), sidecar[_HEADER_SIZE:])
         data = json.loads(route.decode("utf-8"), object_pairs_hook=_unique_fields)
-        if (
-            not isinstance(data, dict)
-            or data.get("format_version") != SIGNED_ROUTE_VERSION
+        if not isinstance(data, dict):
+            raise ValueError
+        version = data.get("format_version")
+        if not isinstance(version, str):
+            raise ValueError
+        document_format = data.get("document_format")
+        if version == SIGNED_ROUTE_VERSION:
+            if document_format in STRUCTURED_ROUTE_FORMATS.values():
+                raise ValueError
+        elif version not in STRUCTURED_ROUTE_FORMATS or (
+            document_format != STRUCTURED_ROUTE_FORMATS[version]
         ):
             raise ValueError
         if data.get("status") != "OK" or not isinstance(data.get("manifest_path"), str):

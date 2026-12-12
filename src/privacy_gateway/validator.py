@@ -81,6 +81,11 @@ _RE_SECRET_KW = re.compile(
     re.IGNORECASE,
 )
 
+def is_secret_member_name(name: str) -> bool:
+    """Independently recognize a decoded name that introduces a secret."""
+    return _RE_SECRET_KW.search(f"{name}: x") is not None
+
+
 # PEM-заголовок приватных ключей (поиск в чужом тексте, не секрет)
 # Паттерн разбит на части, чтобы не срабатывал detect-secrets
 _RE_PEM = re.compile(

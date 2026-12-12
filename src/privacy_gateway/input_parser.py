@@ -9,6 +9,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+from privacy_gateway.json_document import MAX_JSON_BYTES, DocumentError
 from privacy_gateway.models import (
     EncodingError,
     InputError,
@@ -16,6 +17,7 @@ from privacy_gateway.models import (
     InputText,
     UnsupportedInputError,
 )
+from privacy_gateway.structured_document import StructuredFormat
 
 # Консервативный лимит по умолчанию — 512 КБ.
 # Значение также задаётся в config.example/safety.yaml (max_input_bytes).
@@ -52,6 +54,37 @@ def read_input(
     return _read_file(Path(source), encoding=encoding, max_bytes=max_bytes)
 
 
+def read_structured_input(
+    source: str | Path, document_format: StructuredFormat
+) -> InputText:
+    """Read a structured document without text normalization."""
+    label = document_format.upper()
+    path = None if source == "-" else Path(source)
+    try:
+        if path is None:
+            raw = sys.stdin.buffer.read(MAX_JSON_BYTES + 1)
+        else:
+            if not path.is_file():
+                raise InputError(f"{label} input must be a regular file.")
+            with path.open("rb") as stream:
+                raw = stream.read(MAX_JSON_BYTES + 1)
+    except OSError:
+        raise InputError(f"Could not read {label} input.") from None
+
+    if len(raw) > MAX_JSON_BYTES:
+        raise DocumentError(f"{label} input exceeds the byte limit.")
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        raise DocumentError(f"{label} input must use UTF-8.") from None
+    return InputText(
+        text=text,
+        source=InputSource.STDIN if path is None else InputSource.FILE,
+        encoding="utf-8",
+        path=path,
+    )
+
+
 _ALLOWED_ENCODINGS = frozenset({"utf-8", "utf-8-sig", "cp1251", "windows-1251"})
 
 
@@ -81,26 +114,30 @@ def _read_file(path: Path, *, encoding: str, max_bytes: int) -> InputText:
             f"({file_size} > {max_bytes} bytes)."
         )
 
-    # Нормализуем UTF-8 BOM: если кодировка utf-8 и файл начинается с BOM,
-    # переключаемся на utf-8-sig для прозрачной обработки.
-    effective_encoding = encoding
-    if effective_encoding.lower() in ("utf-8", "utf_8"):
-        try:
-            with path.open("rb") as fb:
-                bom = fb.read(3)
-            if bom == b"\xef\xbb\xbf":
-                effective_encoding = "utf-8-sig"
-        except OSError as exc:
-            raise InputError(f"Cannot read file: {path.name!r}.") from exc
-
     try:
-        text = path.read_text(encoding=effective_encoding, errors="strict")
+        with path.open("rb") as stream:
+            raw = stream.read(max_bytes + 1)
+    except OSError as exc:
+        raise InputError(f"Cannot read file: {path.name!r}.") from exc
+
+    # Recheck the bytes actually read in case the file changed after stat().
+    if len(raw) > max_bytes:
+        raise InputError(
+            f"File {path.name!r} exceeds size limit "
+            f"({len(raw)} > {max_bytes} bytes)."
+        )
+
+    effective_encoding = encoding
+    if encoding.lower() in ("utf-8", "utf_8") and raw.startswith(b"\xef\xbb\xbf"):
+        effective_encoding = "utf-8-sig"
+    try:
+        text = raw.decode(effective_encoding, errors="strict")
     except UnicodeDecodeError as exc:
         raise EncodingError(
             f"Failed to decode {path.name!r} as {effective_encoding!r}."
         ) from exc
-    except OSError as exc:
-        raise InputError(f"Cannot read file: {path.name!r}.") from exc
+    # Match the universal newline handling previously provided by read_text().
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
 
     return InputText(
         text=text,
