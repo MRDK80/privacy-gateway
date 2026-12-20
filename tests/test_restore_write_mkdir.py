@@ -88,3 +88,33 @@ def test_missing_parent_directories_are_still_created(tmp_path: Path) -> None:
 
     assert out_path.read_text(encoding="utf-8") == PLAINTEXT
     assert list(out_path.parent.glob(".pgw_restore_*")) == []
+
+
+@pytest.mark.parametrize("ending", ["\n", "\r\n", "\r", "\n\r\n"])
+def test_write_restored_preserves_line_endings(
+    tmp_path: Path, ending: str
+) -> None:
+    text = "RU: Анна" + ending + "EN: Anna" + ending
+    out_path = tmp_path / "restored.txt"
+
+    write_restored(text, out_path)
+
+    assert out_path.read_bytes() == text.encode("utf-8")
+
+
+def test_write_restored_failure_does_not_publish_newline_text(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    out_path = tmp_path / "restored.txt"
+    original = b"original\r\n"
+    out_path.write_bytes(original)
+
+    def reject_replace(*_args: object) -> None:
+        raise PermissionError("replace denied")
+
+    monkeypatch.setattr("privacy_gateway.restore.os.replace", reject_replace)
+    with pytest.raises(ConfigurationError):
+        write_restored("RU: Анна\r\nEN: Anna\n", out_path, overwrite=True)
+
+    assert out_path.read_bytes() == original
+    assert list(tmp_path.glob(".pgw_restore_*")) == []

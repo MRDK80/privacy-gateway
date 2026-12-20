@@ -136,9 +136,6 @@ def _read_file(path: Path, *, encoding: str, max_bytes: int) -> InputText:
         raise EncodingError(
             f"Failed to decode {path.name!r} as {effective_encoding!r}."
         ) from exc
-    # Match the universal newline handling previously provided by read_text().
-    text = text.replace("\r\n", "\n").replace("\r", "\n")
-
     return InputText(
         text=text,
         source=InputSource.FILE,

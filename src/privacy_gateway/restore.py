@@ -468,7 +468,7 @@ def write_restored(
             dir=out_path.parent, suffix=".tmp", prefix=".pgw_restore_"
         )
         try:
-            stream = os.fdopen(fd, "w", encoding="utf-8")
+            stream = os.fdopen(fd, "w", encoding="utf-8", newline="")
         except BaseException:
             # fdopen не принял владение дескриптором — закрываем его сами,
             # иначе дескриптор утечёт до конца процесса.
