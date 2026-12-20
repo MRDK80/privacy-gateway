@@ -80,7 +80,13 @@ def fixtures() -> list[dict[str, Any]]:
                 else ["phone" if group == 1 else "email"] * 2
             )
             vals = [value(kind, case_id, i) for i, kind in enumerate(kinds)]
-            anchors = [f"BEGIN_{case_id}_", f"_MID_{case_id}_", f"_END_{case_id}"]
+            # A punctuation fence prevents an email detector from consuming an
+            # adjacent anchor character as part of the address.
+            anchors = [
+                f"BEGIN_{case_id}|",
+                f"|MID_{case_id}|",
+                f"|END_{case_id}",
+            ]
             source = anchors[0] + vals[0] + anchors[1] + vals[1] + anchors[2]
             slots = []
             cursor = 0
