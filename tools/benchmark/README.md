@@ -21,9 +21,12 @@ privacy_pipeline.py report DIRECTORY
 
 Registration freezes fixture/scoring truth and script digests, thresholds,
 execution and reporting seeds, API configuration, and a commitment to the
-private blinding seed. `observe-pair` alternates revision order per registered
-case. `blind` strips labels and writes a local observation mapping. `score`
-consumes all blinded pairs once and freezes the score. `report` reveals labels
+private blinding seed. Registration checks both source trees against the
+declared Git commits and records their content digests. `observe-pair` checks
+the paths and digests before and after execution; Git worktrees must also
+have the declared HEAD and a clean status. It alternates revision order per
+registered case. `blind` strips labels and writes a local observation mapping.
+`score` consumes all blinded pairs once and freezes the score. `report` reveals labels
 only after scoring and writes `aggregate-report.json`; only that file's counts
 and decision may leave the private directory. Never rerun or overwrite a
 registration. For a fixture, scoring, or implementation defect, preserve the

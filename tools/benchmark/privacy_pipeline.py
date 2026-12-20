@@ -57,6 +57,79 @@ def read(path: Path, expected: str | None = None) -> Any:
     return json.loads(data)
 
 
+def git(repo: Path, *args: str) -> bytes:
+    return subprocess.check_output(["git", "-C", str(repo), *args])
+
+
+def source_snapshot(repo: Path, source: Path, commit: str) -> dict[str, str]:
+    """Verify source bytes against a Git commit, including an exported archive."""
+    source = source.resolve(strict=True)
+    if len(commit) != 40 or any(c not in "0123456789abcdef" for c in commit):
+        raise ValueError("A full SHA-1 commit ID is required")
+    if (
+        git(repo, "rev-parse", "--verify", f"{commit}^{{commit}}").strip().decode()
+        != commit
+    ):
+        raise ValueError("Declared commit is unavailable")
+    if git(repo, "rev-parse", "--show-object-format").strip() != b"sha1":
+        raise ValueError("Unsupported Git object format")
+    worktree = (source / ".git").exists()
+    if worktree:
+        if (
+            Path(git(source, "rev-parse", "--show-toplevel").strip().decode()).resolve()
+            != source
+        ):
+            raise ValueError("Source is not a Git worktree root")
+        if git(source, "rev-parse", "HEAD").strip().decode() != commit:
+            raise ValueError("Source HEAD differs from registered SHA")
+        if git(source, "status", "--porcelain", "--untracked-files=normal").strip():
+            raise ValueError("Source worktree is dirty")
+
+    entries = git(repo, "ls-tree", "-rz", "--full-tree", commit).split(b"\0")
+    rows = []
+    expected_paths = set()
+    for entry in entries:
+        if not entry:
+            continue
+        metadata, raw_path = entry.split(b"\t", 1)
+        mode, kind, object_id = metadata.decode().split()
+        if kind != "blob":
+            raise ValueError("Submodules are unsupported in benchmark sources")
+        relative = raw_path.decode("utf-8", errors="surrogateescape")
+        expected_paths.add(relative)
+        item = source / relative
+        if mode == "120000":
+            if not item.is_symlink():
+                raise ValueError("Source symlink differs from commit")
+            content = os.fsencode(os.readlink(item))
+        else:
+            if item.is_symlink() or not item.is_file():
+                raise ValueError("Source file differs from commit")
+            actual_mode = "100755" if item.stat().st_mode & 0o111 else "100644"
+            if actual_mode != mode:
+                raise ValueError("Source file mode differs from commit")
+            content = item.read_bytes()
+        object_hash = hashlib.sha1(
+            f"blob {len(content)}\0".encode() + content
+        ).hexdigest()  # noqa: S324
+        if object_hash != object_id:
+            raise ValueError("Source content differs from declared commit")
+        rows.append((relative, mode, digest(content)))
+    if not worktree:
+        actual_paths = {
+            str(path.relative_to(source))
+            for path in source.rglob("*")
+            if path.is_file() or path.is_symlink()
+        }
+        if actual_paths != expected_paths:
+            raise ValueError("Exported source inventory differs from commit")
+    return {
+        "path": str(source),
+        "kind": "worktree" if worktree else "archive",
+        "digest": digest(canonical(rows)),
+    }
+
+
 def material(case_id: str, index: int) -> str:
     return digest(f"{SEED}:fixture:{case_id}:{index}".encode())
 
@@ -175,6 +248,11 @@ def registration(folder: Path) -> dict[str, Any]:
 
 def register(args: argparse.Namespace) -> None:
     folder = args.folder
+    repo = Path.cwd().resolve()
+    sources = {
+        "baseline": source_snapshot(repo, args.baseline_source, args.baseline_sha),
+        "candidate": source_snapshot(repo, args.candidate_source, args.candidate_sha),
+    }
     folder.mkdir(mode=0o700, parents=True, exist_ok=False)
     os.chmod(folder, 0o700)
     cases = fixtures()
@@ -202,6 +280,8 @@ def register(args: argparse.Namespace) -> None:
         "schema": 1,
         "baseline_sha": args.baseline_sha,
         "candidate_sha": args.candidate_sha,
+        "git_repository": str(repo),
+        "sources": sources,
         "python": platform.python_version(),
         "os": platform.platform(),
         "dependencies": args.dependencies,
@@ -383,6 +463,18 @@ def observe_worker(args: argparse.Namespace) -> None:
 
 def observe_pair(args: argparse.Namespace) -> None:
     reg = registration(args.folder)
+    repo = Path(reg["git_repository"])
+
+    def verify_sources() -> None:
+        for name, source in (
+            ("baseline", args.baseline_source),
+            ("candidate", args.candidate_source),
+        ):
+            actual = source_snapshot(repo, source, reg[f"{name}_sha"])
+            if actual != reg["sources"][name]:
+                raise ValueError(f"{name} source differs from registration")
+
+    verify_sources()
     if any(
         (args.folder / f"{name}-observations.json").exists()
         for name in ("baseline", "candidate")
@@ -399,6 +491,8 @@ def observe_pair(args: argparse.Namespace) -> None:
             workers[name] = subprocess.Popen(
                 [
                     sys.executable,
+                    "-X",
+                    f"pycache_prefix={args.folder / f'{name}-pycache'}",
                     str(Path(__file__).resolve()),
                     "observe-worker",
                     str(args.folder),
@@ -434,6 +528,7 @@ def observe_pair(args: argparse.Namespace) -> None:
             worker.stdin.close()
         if any(worker.wait() != 0 for worker in workers.values()):
             raise RuntimeError("Observation worker failed")
+        verify_sources()
         write(args.folder / "execution-log.json", order_log)
         for name, rows in results.items():
             write(args.folder / f"{name}-observations.json", rows)
