@@ -27,6 +27,15 @@ def test_read_utf8_file() -> None:
     assert "Тестовый" in result.text
 
 
+@pytest.mark.parametrize("ending", ["\n", "\r\n", "\r", "\n\r\n"])
+def test_read_file_preserves_line_endings(tmp_path: Path, ending: str) -> None:
+    text = "RU: Анна" + ending + "EN: Anna" + ending
+    source = tmp_path / "lines.txt"
+    source.write_bytes(text.encode("utf-8"))
+
+    assert read_input(source).text == text
+
+
 def test_read_utf8bom_file() -> None:
     """Чтение UTF-8 BOM .txt — BOM должен быть прозрачно обработан."""
     result = read_input(_FIXTURES / "utf8bom_sample.txt")
