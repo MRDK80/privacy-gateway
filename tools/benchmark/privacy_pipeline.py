@@ -11,10 +11,13 @@ import hashlib
 import json
 import os
 import platform
+import queue
 import re
 import secrets
+import shutil
 import subprocess
 import sys
+import threading
 from pathlib import Path
 from typing import Any, cast
 from unittest.mock import patch
@@ -31,6 +34,15 @@ THRESHOLDS = {
     "invalid_restore": [24, 24],
 }
 TOKEN = re.compile(r"\[[A-Z]+_[1-9][0-9]*\]")
+WORKER_TIMEOUT_SECONDS = 30
+OBSERVATION_FIELDS = (
+    "error",
+    "protected",
+    "token_count",
+    "restored",
+    "tokens_restored",
+    "tokens_missing",
+)
 
 
 def canonical(value: Any) -> bytes:
@@ -102,19 +114,25 @@ def source_snapshot(repo: Path, source: Path, commit: str) -> dict[str, str]:
             if not item.is_symlink():
                 raise ValueError("Source symlink differs from commit")
             content = os.fsencode(os.readlink(item))
+            object_hash = hashlib.sha1(
+                f"blob {len(content)}\0".encode() + content
+            ).hexdigest()  # noqa: S324
         else:
             if item.is_symlink() or not item.is_file():
                 raise ValueError("Source file differs from commit")
             actual_mode = "100755" if item.stat().st_mode & 0o111 else "100644"
-            if actual_mode != mode:
+            if os.name != "nt" and actual_mode != mode:
                 raise ValueError("Source file mode differs from commit")
-            content = item.read_bytes()
-        object_hash = hashlib.sha1(
-            f"blob {len(content)}\0".encode() + content
-        ).hexdigest()  # noqa: S324
+            # Git applies working-tree filters (including core.autocrlf) before
+            # hashing. Raw Path.read_bytes() would reject valid Windows files.
+            object_hash = (
+                git(repo, "hash-object", f"--path={relative}", str(item))
+                .strip()
+                .decode()
+            )
         if object_hash != object_id:
             raise ValueError("Source content differs from declared commit")
-        rows.append((relative, mode, digest(content)))
+        rows.append((relative, mode, digest(git(repo, "cat-file", "blob", object_id))))
     if not worktree:
         actual_paths = {
             str(path.relative_to(source))
@@ -246,6 +264,93 @@ def registration(folder: Path) -> dict[str, Any]:
     return cast(dict[str, Any], reg)
 
 
+def infrastructure_failure(folder: Path) -> dict[str, Any] | None:
+    marker = folder / "infrastructure-failure.json"
+    return cast(dict[str, Any], read(marker)) if marker.exists() else None
+
+
+def invalidate_infrastructure(args: argparse.Namespace) -> None:
+    """Record independent local evidence; never infer host failure from a worker."""
+    registration(args.folder)
+    marker = args.folder / "infrastructure-failure.json"
+    if marker.exists():
+        raise ValueError("Infrastructure failure already recorded")
+    evidence = args.evidence_file.read_bytes()
+    if not evidence:
+        raise ValueError("Independent infrastructure evidence is required")
+    write(
+        marker,
+        {
+            "registration_sha256": digest(
+                (args.folder / "registration.json").read_bytes()
+            ),
+            "cause_code": args.cause_code,
+            "evidence_sha256": digest(evidence),
+            "evidence_path": str(args.evidence_file.resolve()),
+        },
+    )
+    print(
+        json.dumps(
+            {
+                "batch_valid": False,
+                "cause": "infrastructure",
+                "registration_sha256": digest(
+                    (args.folder / "registration.json").read_bytes()
+                ),
+            }
+        )
+    )
+
+
+def retry_infrastructure(args: argparse.Namespace) -> None:
+    """Start a new attempt with byte-identical frozen registration and seed."""
+    reg = registration(args.folder)
+    failure = infrastructure_failure(args.folder)
+    if failure is None:
+        raise ValueError("An independently recorded infrastructure failure is required")
+    args.destination.mkdir(mode=0o700, parents=True, exist_ok=False)
+    os.chmod(args.destination, 0o700)
+    for name in (
+        "registration.json",
+        "fixtures.json",
+        "scoring-cases.json",
+        "controls-map.json",
+        "blind-seed",
+    ):
+        shutil.copy2(args.folder / name, args.destination / name)
+    if digest((args.destination / "registration.json").read_bytes()) != digest(
+        (args.folder / "registration.json").read_bytes()
+    ):
+        raise ValueError("Frozen registration changed during retry setup")
+    write(
+        args.destination / "retry-origin.json",
+        {
+            "origin": str(args.folder.resolve()),
+            "registration_sha256": digest(
+                (args.folder / "registration.json").read_bytes()
+            ),
+            "evidence_sha256": failure["evidence_sha256"],
+            "attempt_commands": [
+                command.replace(
+                    str(args.folder.resolve()), str(args.destination.resolve())
+                )
+                for command in reg["commands"][1:]
+            ],
+            "baseline_sha": reg["baseline_sha"],
+            "candidate_sha": reg["candidate_sha"],
+        },
+    )
+    print(
+        json.dumps(
+            {
+                "retry_registration_sha256": digest(
+                    (args.destination / "registration.json").read_bytes()
+                )
+            }
+        )
+    )
+
+
 def register(args: argparse.Namespace) -> None:
     folder = args.folder
     repo = Path.cwd().resolve()
@@ -295,6 +400,7 @@ def register(args: argparse.Namespace) -> None:
         "seed": SEED,
         "counts": SETS,
         "thresholds": THRESHOLDS,
+        "worker_timeout_seconds": WORKER_TIMEOUT_SECONDS,
         "exclusions": [],
         "workspace": "separate disposable baseline and candidate directories",
         "commands": [
@@ -350,6 +456,7 @@ def observe_case(case: dict[str, Any], gateway: Any) -> dict[str, Any]:
     from privacy_gateway import DetectionError
 
     result: dict[str, Any] = {
+        "observation_status": "ok",
         "error": None,
         "protected": None,
         "token_count": None,
@@ -414,6 +521,67 @@ def observe_case(case: dict[str, Any], gateway: Any) -> dict[str, Any]:
     return result
 
 
+def missing_observation(reason: str) -> dict[str, Any]:
+    """Keep the registered denominator when one revision stops responding."""
+    return {"observation_status": "missing", "error": reason} | {
+        field: None for field in OBSERVATION_FIELDS if field != "error"
+    }
+
+
+def observation_status(observation: Any) -> str:
+    if not isinstance(observation, dict):
+        return "invalid"
+    status = observation.get("observation_status")
+    if status == "missing":
+        return "missing"
+    if status != "ok" or any(field not in observation for field in OBSERVATION_FIELDS):
+        return "invalid"
+    if observation["error"] is not None and not isinstance(observation["error"], str):
+        return "invalid"
+    for field in ("protected", "restored"):
+        if observation[field] is not None and not isinstance(observation[field], str):
+            return "invalid"
+    for field in ("token_count", "tokens_restored", "tokens_missing"):
+        item = observation[field]
+        if item is not None and (not isinstance(item, int) or isinstance(item, bool)):
+            return "invalid"
+    return "ok"
+
+
+def unexpected_application_error(case: dict[str, Any], observation: Any) -> bool:
+    if observation_status(observation) != "ok":
+        return False
+    error = observation["error"]
+    expected = (
+        "DetectionError"
+        if case["set"] == "secret"
+        else case["expected_error"]
+        if case["set"] == "invalid"
+        else None
+    )
+    return error is not None and error != expected
+
+
+def readline_with_timeout(worker: subprocess.Popen[str], seconds: float) -> str:
+    """Read a worker response without depending on POSIX-only select for pipes."""
+    stream = worker.stdout
+    assert stream is not None
+    result: queue.Queue[str] = queue.Queue(maxsize=1)
+
+    def read_line() -> None:
+        try:
+            result.put(stream.readline())
+        except (OSError, ValueError):
+            result.put("")
+
+    reader = threading.Thread(target=read_line, daemon=True)
+    reader.start()
+    try:
+        return result.get(timeout=seconds)
+    except queue.Empty as exc:
+        raise TimeoutError("Observation worker timed out") from exc
+
+
 def observe_worker(args: argparse.Namespace) -> None:
     reg = registration(args.folder)
     if args.revision not in ("baseline", "candidate"):
@@ -463,6 +631,8 @@ def observe_worker(args: argparse.Namespace) -> None:
 
 def observe_pair(args: argparse.Namespace) -> None:
     reg = registration(args.folder)
+    if infrastructure_failure(args.folder):
+        raise ValueError("Batch invalidated by independent infrastructure evidence")
     repo = Path(reg["git_repository"])
 
     def verify_sources() -> None:
@@ -483,11 +653,16 @@ def observe_pair(args: argparse.Namespace) -> None:
     cases = read(args.folder / "fixtures.json", reg["digests"]["fixtures"])
     blind = (args.folder / "blind-seed").read_text(encoding="ascii")
     workers: dict[str, subprocess.Popen[str]] = {}
+    stderr_files: dict[str, Any] = {}
+    failed: dict[str, str] = {}
     try:
         for name, source in (
             ("baseline", args.baseline_source),
             ("candidate", args.candidate_source),
         ):
+            stderr_files[name] = (args.folder / f"{name}-worker.stderr").open(
+                "w", encoding="utf-8"
+            )
             workers[name] = subprocess.Popen(
                 [
                     sys.executable,
@@ -502,6 +677,7 @@ def observe_pair(args: argparse.Namespace) -> None:
                 ],
                 stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,
+                stderr=stderr_files[name],
                 text=True,
                 bufsize=1,
             )
@@ -515,21 +691,61 @@ def observe_pair(args: argparse.Namespace) -> None:
             )
             order_log.append({"case_id": case["id"], "order": list(order)})
             for name in order:
+                if name in failed:
+                    results[name].append(
+                        {
+                            "case_id": case["id"],
+                            "observation": missing_observation(failed[name]),
+                        }
+                    )
+                    continue
                 worker = workers[name]
                 assert worker.stdin is not None and worker.stdout is not None
-                worker.stdin.write(json.dumps(case, ensure_ascii=False) + "\n")
-                worker.stdin.flush()
-                line = worker.stdout.readline()
+                try:
+                    worker.stdin.write(json.dumps(case, ensure_ascii=False) + "\n")
+                    worker.stdin.flush()
+                    line = readline_with_timeout(worker, reg["worker_timeout_seconds"])
+                except TimeoutError:
+                    failed[name] = "WorkerTimeout"
+                    line = ""
+                except (BrokenPipeError, OSError):
+                    failed[name] = "WorkerExit"
+                    line = ""
+                if name in failed and worker.poll() is None:
+                    worker.kill()
                 if not line:
-                    raise RuntimeError(f"Observation worker stopped: {name}")
-                results[name].append(json.loads(line))
-        for worker in workers.values():
+                    failed.setdefault(name, "WorkerExit")
+                    observation = missing_observation(failed[name])
+                else:
+                    try:
+                        parsed = json.loads(line)
+                        if parsed["case_id"] != case["id"]:
+                            raise ValueError("Wrong observation case ID")
+                        observation = parsed["observation"]
+                    except (KeyError, TypeError, ValueError, json.JSONDecodeError):
+                        observation = {"observation_status": "invalid"}
+                results[name].append(
+                    {"case_id": case["id"], "observation": observation}
+                )
+        for name, worker in workers.items():
+            if name in failed:
+                continue
             assert worker.stdin is not None
             worker.stdin.close()
-        if any(worker.wait() != 0 for worker in workers.values()):
-            raise RuntimeError("Observation worker failed")
+            try:
+                exit_code = worker.wait(timeout=reg["worker_timeout_seconds"])
+            except subprocess.TimeoutExpired:
+                worker.kill()
+                worker.wait()
+                exit_code = None
+            if exit_code != 0:
+                failed[name] = "WorkerTimeout" if exit_code is None else "WorkerExit"
+                results[name][-1]["observation"] = missing_observation(failed[name])
         verify_sources()
-        write(args.folder / "execution-log.json", order_log)
+        write(
+            args.folder / "execution-log.json",
+            {"order": order_log, "worker_failures": failed},
+        )
         for name, rows in results.items():
             write(args.folder / f"{name}-observations.json", rows)
         print(
@@ -542,11 +758,21 @@ def observe_pair(args: argparse.Namespace) -> None:
             if worker.poll() is None:
                 worker.kill()
                 worker.wait()
+        for stderr_file in stderr_files.values():
+            stderr_file.close()
 
 
 def metric(case: dict[str, Any], obs: dict[str, Any]) -> dict[str, Any]:
     kind = case["set"]
     out: dict[str, Any] = {}
+    if observation_status(obs) != "ok":
+        if kind == "secret":
+            return {"secret": False}
+        if kind == "placebo":
+            return {"placebo_fp": True, "placebo_restore": False}
+        if kind == "invalid":
+            return {"invalid_restore": False}
+        return {"coverage": [False, False], "integrity": False, "restoration": False}
     if kind == "secret":
         out["secret"] = (
             obs["error"] == "DetectionError"
@@ -596,32 +822,72 @@ def metric(case: dict[str, Any], obs: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
+def ordered_observations(
+    rows: Any, cases: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """Keep every registered case, even if one revision omits a response."""
+    if not isinstance(rows, list):
+        raise ValueError("Observation file is not an array")
+    known_ids = {case["id"] for case in cases}
+    by_id: dict[str, Any] = {}
+    duplicate_ids: set[str] = set()
+    for row in rows:
+        if not isinstance(row, dict) or row.get("case_id") not in known_ids:
+            raise ValueError("Observation has unknown case ID")
+        case_id = row["case_id"]
+        if case_id in by_id:
+            duplicate_ids.add(case_id)
+        by_id[case_id] = row.get("observation")
+    return [
+        {"observation_status": "invalid"}
+        if case["id"] in duplicate_ids
+        else by_id.get(case["id"], missing_observation("WorkerMissing"))
+        for case in cases
+    ]
+
+
+def known_correct_control(case: dict[str, Any]) -> dict[str, Any]:
+    anchors = case["anchors"]
+    tokens = [
+        f"[{slot['kind'].upper()}_{i + 1}]" for i, slot in enumerate(case["slots"])
+    ]
+    return {
+        "observation_status": "ok",
+        "error": None,
+        "protected": anchors[0] + tokens[0] + anchors[1] + tokens[1] + anchors[2],
+        "token_count": 2,
+        "restored": case["expected"],
+        "tokens_restored": 2,
+        "tokens_missing": 0,
+    }
+
+
 def blind(args: argparse.Namespace) -> None:
     reg = registration(args.folder)
+    if infrastructure_failure(args.folder):
+        raise ValueError("Batch invalidated by independent infrastructure evidence")
     if (args.folder / "blinded-input.json").exists():
         raise ValueError("Blinded input already exists")
     cases = read(args.folder / "fixtures.json", reg["digests"]["fixtures"])
-    baseline = read(args.folder / "baseline-observations.json")
-    candidate = read(args.folder / "candidate-observations.json")
-    for observations in (baseline, candidate):
-        if len(observations) != len(cases) or [
-            item["case_id"] for item in observations
-        ] != [case["id"] for case in cases]:
-            raise ValueError("Observation completeness/order failure")
+    baseline = ordered_observations(
+        read(args.folder / "baseline-observations.json"), cases
+    )
+    candidate = ordered_observations(
+        read(args.folder / "candidate-observations.json"), cases
+    )
     blind = (args.folder / "blind-seed").read_text(encoding="ascii")
     paired: list[dict[str, Any]] = []
     mapping = []
     for i, case in enumerate(cases):
         order = bit(blind, "report", case["id"])
-        pair = [baseline[i]["observation"], candidate[i]["observation"]]
+        pair = [baseline[i], candidate[i]]
         if order:
             pair.reverse()
         paired.append({"case_id": case["id"], "observations": pair})
         mapping.append(order)
     control_map = read(args.folder / "controls-map.json")
-    j = next(i for i, c in enumerate(cases) if c["id"] == control_map["reference_id"])
-    reference = cases[j]
-    known = baseline[j]["observation"]
+    reference = next(c for c in cases if c["id"] == control_map["reference_id"])
+    known = known_correct_control(reference)
     known_metrics = metric(reference, known)
     if not all(all(v) if isinstance(v, list) else v for v in known_metrics.values()):
         raise ValueError("No valid positive-control reference")
@@ -649,6 +915,8 @@ def blind(args: argparse.Namespace) -> None:
 
 def score(args: argparse.Namespace) -> None:
     reg = registration(args.folder)
+    if infrastructure_failure(args.folder):
+        raise ValueError("Batch invalidated by independent infrastructure evidence")
     if (args.folder / "score.json").exists():
         raise ValueError("Score is frozen; no rescoring")
     cases = read(args.folder / "scoring-cases.json", reg["digests"]["scoring_cases"])
@@ -659,10 +927,19 @@ def score(args: argparse.Namespace) -> None:
         raise ValueError("Blinded pair completeness/order failure")
     scores = []
     for case, pair in zip(cases, paired, strict=True):
+        observations = pair["observations"]
+        if len(observations) != 2:
+            raise ValueError("Every blinded pair needs two observations")
         scores.append(
             {
                 "case_id": case["id"],
-                "metrics": [metric(case, obs) for obs in pair["observations"]],
+                "metrics": [metric(case, obs) for obs in observations],
+                "observation_statuses": [
+                    observation_status(obs) for obs in observations
+                ],
+                "unexpected_application_errors": [
+                    unexpected_application_error(case, obs) for obs in observations
+                ],
             }
         )
     score_file = {
@@ -685,6 +962,20 @@ def score(args: argparse.Namespace) -> None:
 
 def report(args: argparse.Namespace) -> None:
     reg = registration(args.folder)
+    host_failure = infrastructure_failure(args.folder)
+    if host_failure:
+        output = {
+            "schema": 1,
+            "baseline_sha": reg["baseline_sha"],
+            "candidate_sha": reg["candidate_sha"],
+            "batch_valid": False,
+            "accepted": False,
+            "infrastructure_failure": host_failure["cause_code"],
+            "evidence_sha256": host_failure["evidence_sha256"],
+        }
+        write(args.folder / "aggregate-report.json", output)
+        print(json.dumps(output, sort_keys=True))
+        return
     score_file = read(args.folder / "score.json")
     mapping = read(args.folder / "observation-map.json")
     cases = read(args.folder / "fixtures.json", reg["digests"]["fixtures"])
@@ -719,10 +1010,29 @@ def report(args: argparse.Namespace) -> None:
         for revision in ("baseline", "candidate")
     }
     transitions = {name: {"pass_to_fail": 0, "fail_to_pass": 0} for name in THRESHOLDS}
+    observation_failures = {
+        revision: {"missing": 0, "invalid": 0} for revision in ("baseline", "candidate")
+    }
+    application_errors = {"baseline": 0, "candidate": 0}
     for case, row, flip in zip(
         cases, score_file["scores"][: len(cases)], mapping[: len(cases)], strict=True
     ):
         a, b = row["metrics"] if flip == 0 else row["metrics"][::-1]
+        statuses = (
+            row["observation_statuses"]
+            if flip == 0
+            else row["observation_statuses"][::-1]
+        )
+        for revision, status in zip(("baseline", "candidate"), statuses, strict=True):
+            if status in ("missing", "invalid"):
+                observation_failures[revision][status] += 1
+        errors = (
+            row["unexpected_application_errors"]
+            if flip == 0
+            else row["unexpected_application_errors"][::-1]
+        )
+        for revision, error in zip(("baseline", "candidate"), errors, strict=True):
+            application_errors[revision] += int(error)
         for name in a:
             av, bv = a[name], b[name]
             aa = av if isinstance(av, list) else [av]
@@ -740,12 +1050,18 @@ def report(args: argparse.Namespace) -> None:
     ) and all(v["pass_to_fail"] == 0 for v in transitions.values())
     output = {
         "schema": 1,
+        "batch_valid": True,
+        "infrastructure_failure": None,
         "baseline_sha": reg["baseline_sha"],
         "candidate_sha": reg["candidate_sha"],
         "counts": counts,
         "thresholds": THRESHOLDS,
         "transitions": transitions,
-        "missing_or_invalid_observations": 0,
+        "observation_failures": observation_failures,
+        "unexpected_application_errors": application_errors,
+        "missing_or_invalid_observations": sum(
+            sum(reasons.values()) for reasons in observation_failures.values()
+        ),
         "controls_passed": sum(c["passed"] for c in controls),
         "accepted": accepted,
         "score_sha256": digest((args.folder / "score.json").read_bytes()),
@@ -775,6 +1091,19 @@ def main() -> None:
     p.add_argument("--baseline-source", type=Path, required=True)
     p.add_argument("--candidate-source", type=Path, required=True)
     p.set_defaults(func=observe_pair)
+    p = sub.add_parser("invalidate-infrastructure")
+    p.add_argument("folder", type=Path)
+    p.add_argument("--evidence-file", type=Path, required=True)
+    p.add_argument(
+        "--cause-code",
+        choices=("host_storage", "host_power", "runner_environment"),
+        required=True,
+    )
+    p.set_defaults(func=invalidate_infrastructure)
+    p = sub.add_parser("retry-infrastructure")
+    p.add_argument("folder", type=Path)
+    p.add_argument("destination", type=Path)
+    p.set_defaults(func=retry_infrastructure)
     for stage, func in (("blind", blind), ("score", score), ("report", report)):
         p = sub.add_parser(stage)
         p.add_argument("folder", type=Path)
