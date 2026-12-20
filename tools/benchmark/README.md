@@ -12,7 +12,7 @@ registration. Capture resolved dependencies (`python -m pip freeze`) in a
 private file before registering and pass its SHA-256 as `--dependencies`.
 
 ```text
-privacy_pipeline.py register DIRECTORY --baseline-sha SHA --candidate-sha SHA --dependencies FREEZE_SHA256
+privacy_pipeline.py register DIRECTORY --baseline-sha SHA --candidate-sha SHA --dependencies FREEZE_SHA256 --baseline-source SOURCE --candidate-source SOURCE
 privacy_pipeline.py observe-pair DIRECTORY --baseline-source SOURCE --candidate-source SOURCE
 privacy_pipeline.py blind DIRECTORY
 privacy_pipeline.py score DIRECTORY

@@ -189,6 +189,9 @@ def register(args: argparse.Namespace) -> None:
         folder / "controls-map.json",
         {"ids": [c["id"] for c in controls], "reference_id": reference["id"]},
     )
+    script = Path(__file__).resolve()
+    command = f"{sys.executable} {script}"
+    directory = str(folder.resolve())
     reg = {
         "schema": 1,
         "baseline_sha": args.baseline_sha,
@@ -208,7 +211,18 @@ def register(args: argparse.Namespace) -> None:
         "thresholds": THRESHOLDS,
         "exclusions": [],
         "workspace": "separate disposable baseline and candidate directories",
-        "commands": ["register", "observe-pair", "blind", "score", "report"],
+        "commands": [
+            f"{command} register {directory} --baseline-sha {args.baseline_sha} "
+            f"--candidate-sha {args.candidate_sha} --dependencies {args.dependencies} "
+            f"--baseline-source {args.baseline_source} "
+            f"--candidate-source {args.candidate_source}",
+            f"{command} observe-pair {directory} "
+            f"--baseline-source {args.baseline_source} "
+            f"--candidate-source {args.candidate_source}",
+            f"{command} blind {directory}",
+            f"{command} score {directory}",
+            f"{command} report {directory}",
+        ],
         "digests": {
             "fixtures": fixture_digest,
             "scoring_cases": scoring_digest,
@@ -647,6 +661,8 @@ def main() -> None:
     p.add_argument("--baseline-sha", required=True)
     p.add_argument("--candidate-sha", required=True)
     p.add_argument("--dependencies", required=True)
+    p.add_argument("--baseline-source", type=Path, required=True)
+    p.add_argument("--candidate-source", type=Path, required=True)
     p.set_defaults(func=register)
     p = sub.add_parser("observe-worker")
     p.add_argument("folder", type=Path)
