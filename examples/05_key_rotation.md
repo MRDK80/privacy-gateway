@@ -26,6 +26,11 @@ against an isolated fake backend, never the real system keyring.
 
 Restore unfinished prepared requests before rotation. After two rotations,
 manifests encrypted by the oldest key are unreadable through the normal API.
+Before a second rotation, restore any pending requests prepared under K0; K1
+requests remain readable under K2. While the keyring is unavailable, no
+generation can be restored; restoring access recovers still-retained keys.
+The same retention boundary applies to signed
+routes and to unsigned 1.0/1.1 archives opened with `--legacy-unsigned`.
 
 ## Prerequisites
 
