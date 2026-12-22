@@ -164,6 +164,18 @@ class _Protection:
         self, text: str, path: Path, financial: tuple[DetectedEntity, ...]
     ) -> str:
         entities, masks = self.detect(text, financial)
+        if (
+            path
+            and isinstance(path[-1], str)
+            and detector.is_private_document_field(path[-1])
+            and text.strip()
+        ):
+            if EntityType.DOCUMENT.value in self.denied:
+                raise ProtectionError(f"A {self.label} document is blocked by routing.")
+            # The existing detector ran first so secret and denied findings
+            # inside the scalar cannot be hidden by this whole-value token.
+            entities = [detector.document_entity(text, 0, len(text))]
+            masks = []
         if not entities and not masks:
             return text
         try:
@@ -212,6 +224,14 @@ class _Protection:
                 if _has_value(child) and detector.is_secret_member_name(name):
                     raise ProtectionError(
                         f"A {self.label} member contains a named secret."
+                    )
+                if (
+                    _has_value(child)
+                    and detector.is_private_document_field(name)
+                    and not isinstance(child, str)
+                ):
+                    raise ProtectionError(
+                        f"A {self.label} private document must be a string."
                     )
                 spans = tuple(context.entities.get(name, ())) if context else ()
                 protected[name] = self.protect(child, (*path, name), spans)

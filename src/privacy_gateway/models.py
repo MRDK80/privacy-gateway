@@ -130,7 +130,7 @@ class DetectedEntity:
     start: int
     end: int
     confidence: DetectionConfidence
-    source: str  # "regex" | "dictionary"
+    source: str  # "regex" | "dictionary" | "ner" | "context"
     fingerprint: str
     secret_kind: str | None = field(default=None)  # PASSWORD / API_TOKEN / etc.
 

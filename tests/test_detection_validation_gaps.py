@@ -12,18 +12,27 @@ from privacy_gateway.routing import RoutingConfig
 @pytest.mark.parametrize(
     ("kind", "value"),
     (
-        ("DICTIONARY_OOV", "Вымышленная Смирнова"),
-        ("METRIC", "12,5 %"),
+        pytest.param(
+            "DICTIONARY_OOV", "Вымышленная Смирнова",
+            marks=pytest.mark.xfail(reason="issue 516: OOV name remains unprotected"),
+        ),
+        pytest.param(
+            "METRIC", "12,5 %",
+            marks=pytest.mark.xfail(reason="issue 516: metric policy pending"),
+        ),
         ("DOCUMENT", "ДГ-А-14"),
-        ("DURATION", "17 дней"),
+        pytest.param(
+            "DURATION", "17 дней",
+            marks=pytest.mark.xfail(reason="issue 516: duration policy pending"),
+        ),
     ),
 )
-@pytest.mark.xfail(reason="issue 516: positive synthetic value survives an OK result")
 def test_positive_value_cannot_leave_in_protected_text(
     language: str, kind: str, value: str
 ) -> None:
     prefix = "Секретный" if language == "RU" else "Private"
-    text = f"{prefix} {kind}: {value}."
+    label = "internal contract" if kind == "DOCUMENT" else kind
+    text = f"{prefix} {label}: {value}."
     config = DetectorConfig(
         dictionary={
             "ORG": ["ООО Северный Маяк"],

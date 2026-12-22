@@ -50,6 +50,7 @@ from privacy_gateway.detector import (
     covers_span,
     detect_entities,
     detect_with_model_spans,
+    has_private_document_context,
     load_config,
     supplemental_masks,
 )
@@ -340,6 +341,9 @@ def _protect_text(
     financial_overlap = None
     if detector_cfg.financial_identifiers:
         financial_validation = FinancialValidation.inspect(text)
+    if detector_cfg.financial_identifiers or has_private_document_context(text):
+        # Record blocked candidates before a whole DOCUMENT value can cover
+        # them during overlap resolution.
         financial_overlap = FinancialOverlap(blocked_types)
     model_spans: set[tuple[int, int, str]] = set()
     supplemental: dict[tuple[int, int, str], float] = {}

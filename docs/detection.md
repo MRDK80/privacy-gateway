@@ -58,7 +58,11 @@ unknown formats and passwords outside keyword patterns can be missed.
 
 `PERSON`, `ORG`, `SYSTEM`, `PROJECT`, `DEPARTMENT`, `ROLE`, `ENVIRONMENT`.
 Dictionary values must be synthetic. Matching is exact case-insensitive occurrence,
-not NER. `METRIC`, `DOCUMENT` and `DURATION` exist in EntityType but have no current
+not NER. `DOCUMENT` is additionally detected only under the explicit private
+text labels and JSON/YAML field names in [ADR-519](ADR-519-explicit-document-context.md).
+The entire marked value, including indented continuation lines or a structured
+multiline scalar, is one finding. Public document numbers are not inferred from
+their shape. `METRIC` and `DURATION` exist in EntityType but have no current
 detectors.
 
 <a id="financial-identifiers"></a>
