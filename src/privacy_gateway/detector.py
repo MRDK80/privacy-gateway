@@ -54,6 +54,7 @@ _TYPE_PRIORITY: dict[EntityType, int] = {
     EntityType.PHONE: 5,
     EntityType.AMOUNT: 6,
     EntityType.DATE: 7,
+    EntityType.DOCUMENT: 1,
     EntityType.PERSON: 8,
     EntityType.ORG: 8,
     EntityType.SYSTEM: 8,
@@ -213,6 +214,72 @@ _SECRET_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
         re.IGNORECASE,
     )),
 ]
+
+# Only explicit private document labels qualify; a code's shape is insufficient.
+_PRIVATE_DOCUMENT_LABEL = re.compile(
+    r"^[ \t]*(?:private (?:internal contract|document)|"
+    r"confidential document|секретный (?:internal contract|документ)|"
+    r"внутренний документ|конфиденциальный договор):[ \t]*",
+    re.IGNORECASE,
+)
+_PRIVATE_DOCUMENT_FIELDS = frozenset(
+    {"private_doc", "internal_doc", "секретный_док", "внутр_док"}
+)
+
+
+def is_private_document_field(name: str) -> bool:
+    """Whether one structured member explicitly marks a private document."""
+    return name.casefold() in _PRIVATE_DOCUMENT_FIELDS
+
+
+def document_entity(text: str, start: int, end: int) -> DetectedEntity:
+    """Create a finding without exposing the marked value in metadata."""
+    return DetectedEntity(
+        entity_type=EntityType.DOCUMENT,
+        start=start,
+        end=end,
+        confidence=DetectionConfidence.HIGH,
+        source="context",
+        fingerprint=_safe_fingerprint(text[start:end]),
+    )
+
+
+def _collect_document_candidates(text: str) -> list[_Candidate]:
+    lines = text.splitlines(keepends=True)
+    offsets = list(accumulate((len(line) for line in lines), initial=0))
+    candidates: list[_Candidate] = []
+    for index, line in enumerate(lines):
+        content = line.rstrip("\r\n")
+        match = _PRIVATE_DOCUMENT_LABEL.match(content)
+        if match is None:
+            continue
+        start = offsets[index] + match.end()
+        end = offsets[index] + len(content)
+        next_index = index + 1
+        while next_index < len(lines):
+            continuation = lines[next_index].rstrip("\r\n")
+            if not continuation.strip() or continuation[0] not in " \t":
+                break
+            end = offsets[next_index] + len(continuation)
+            next_index += 1
+        if text[start:end].strip():
+            candidates.append(
+                _Candidate(
+                    EntityType.DOCUMENT,
+                    start,
+                    end,
+                    DetectionConfidence.HIGH,
+                    "context",
+                    text[start:end],
+                    priority=1,
+                )
+            )
+    return candidates
+
+
+def has_private_document_context(text: str) -> bool:
+    """Whether text has a nonempty explicitly marked document value."""
+    return bool(_collect_document_candidates(text))
 
 def is_secret_member_name(name: str) -> bool:
     """Apply the detector's named-secret rules to one decoded member name."""
@@ -485,6 +552,7 @@ def detect_with_model_spans(
     candidates: list[_Candidate] = []
     candidates.extend(_collect_regex_candidates(text, config.enabled_regex_types))
     candidates.extend(_collect_dictionary_candidates(text, config.dictionary))
+    candidates.extend(_collect_document_candidates(text))
     if financial_overlap is not None:
         if financial_overlap.required_spans is not None:
             financial_overlap.required_spans.update(
