@@ -15,6 +15,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 from unittest.mock import patch
@@ -243,6 +244,119 @@ def test_full_lifecycle(
     assert "user@example.com" in (result_after.restored_text or ""), (
         "FAIL (ADR-23): манифест ДО ротации должен читаться ПОСЛЕ ротации."
     )
+
+
+@pytest.mark.parametrize("route_version", ["2.0", "1.0", "1.1"])
+def test_archive_restore_across_two_rotations_and_key_loss(
+    route_version: str,
+    signing_profile: Path,
+    safe_backend: _SafeBackendMock,
+    tmp_path: Path,
+) -> None:
+    """K0/K1/K2 and key loss, including opt-in unsigned archive formats."""
+    from privacy_gateway.manifest import build_manifest, save_manifest
+    from privacy_gateway.models import (
+        ConfigurationError,
+        EntityType,
+        ProcessingStatus,
+        TokenRecord,
+    )
+    from privacy_gateway.pipeline import prepare_pipeline
+    from privacy_gateway.restore import restore_text
+    from privacy_gateway.routing import RoutingConfig
+
+    original = "Contact: user@example.com"  # pragma: allowlist secret
+    legacy_prompt = "Contact: [EMAIL_1]"
+    legacy = route_version != "2.0"
+
+    def prepare(generation: str, key: bytes) -> tuple[str, Path]:
+        out_dir = tmp_path / generation
+        if not legacy:
+            result = prepare_pipeline(
+                text=original,
+                source_ref="synthetic_rotation.txt",
+                routing_cfg=RoutingConfig(
+                    tokenize_types=["EMAIL"],
+                    block_unconditionally=[],
+                    output_dir=str(out_dir),
+                    overwrite=False,
+                ),
+                key=key,
+                out_dir=out_dir,
+                overwrite=False,
+                entities_config_path=Path("config.example/entities.yaml"),
+                signing_profile_dir=signing_profile,
+            )
+            assert result.status == ProcessingStatus.OK
+            assert result.route_path is not None
+            prompt = (out_dir / "prompt.txt").read_text(encoding="utf-8")
+            return prompt, result.route_path
+
+        out_dir.mkdir()
+        entries = build_manifest(
+            [TokenRecord("[EMAIL_1]", EntityType.EMAIL, "synthetic-fp")],
+            ["user@example.com"],
+            key,
+        )
+        manifest_path = out_dir / "manifest.json"
+        save_manifest(entries, manifest_path)
+        route = {
+            "format_version": route_version,
+            "status": "OK",
+            "manifest_path": "manifest.json",
+            "timestamp": "2026-01-01T00:00:00Z",
+        }
+        if route_version == "1.1":
+            manifest_hash = hashlib.sha256(manifest_path.read_bytes()).hexdigest()
+            route["manifest_sha256"] = manifest_hash
+        route_path = out_dir / "route.json"
+        route_path.write_text(json.dumps(route), encoding="utf-8")
+        return legacy_prompt, route_path
+
+    def restore(artifact: tuple[str, Path]) -> str | None:
+        prompt, route_path = artifact
+        return restore_text(
+            prompt,
+            route_path,
+            signing_profile_dir=signing_profile,
+            legacy_unsigned=legacy,
+        ).restored_text
+
+    key0 = ks.create_key()
+    archive0 = prepare("k0", key0)
+    assert restore(archive0) == original
+
+    key1 = ks.rotate_key()
+    assert ks.get_all_keys() == [key1, key0]
+    archive1 = prepare("k1", key1)
+    assert restore(archive0) == original
+    assert restore(archive1) == original
+
+    key2 = ks.rotate_key()
+    assert ks.get_all_keys() == [key2, key1]
+    archive2 = prepare("k2", key2)
+    for archive in (archive1, archive2):
+        assert restore(archive) == original
+
+    with patch("keyring.get_keyring", return_value=object()):
+        for archive in (archive1, archive2):
+            with pytest.raises(KeystoreError) as unavailable:
+                restore(archive)
+            assert "user@example.com" not in str(unavailable.value)
+            assert key2.decode() not in str(unavailable.value)
+    assert restore(archive1) == original
+
+    with pytest.raises(ConfigurationError) as expired:
+        restore(archive0)
+    assert "user@example.com" not in str(expired.value)
+    assert key0.decode() not in str(expired.value)
+
+    ks.delete_key()
+    for archive in (archive0, archive1, archive2):
+        with pytest.raises(KeyNotFoundError) as missing:
+            restore(archive)
+        assert "user@example.com" not in str(missing.value)
+        assert key2.decode() not in str(missing.value)
 
 
 def test_exit_code_config_error(tmp_path: Path) -> None:
