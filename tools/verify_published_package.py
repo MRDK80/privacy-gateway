@@ -25,7 +25,11 @@ from tools.release_evidence import (  # noqa: E402
     verify_archives,
 )
 from tools.verify_installation_docs import isolated_environment, stop_tree  # noqa: E402
-from tools.verify_package_build import INSTALLED_SMOKE, canonical_version, venv_python  # noqa: E402
+from tools.verify_package_build import (  # noqa: E402
+    INSTALLED_SMOKE,
+    canonical_version,
+    venv_python,
+)
 
 DIGEST = re.compile(r"[0-9a-f]{64}\Z")
 Fetch = Callable[[str, int], bytes]
