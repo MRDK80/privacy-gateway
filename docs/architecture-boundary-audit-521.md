@@ -10,9 +10,9 @@ runtime code or public contracts. The reference boundaries are in
 ## Method and dependency map
 
 A local AST reader mapped direct first-party imports in 32 Python modules under
-`src/privacy_gateway`: 98 edges and no static cycles. The source and full
-machine-readable map are retained privately. The important direct boundaries
-are:
+`src/privacy_gateway`: 98 edges and no static cycles. The analysis script and
+a focused machine-readable map are retained privately. The important direct
+boundaries are:
 
 | Caller | Direct internal dependencies relevant to the contract |
 | --- | --- |
