@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import importlib
 import json
 import math
-import resource
 import statistics
+import sys
 import tempfile
 import time
 import tracemalloc
@@ -39,6 +40,19 @@ class MemorySigningBackend:
 def p95_ms(samples_ns: list[int]) -> float:
     ordered = sorted(samples_ns)
     return ordered[math.ceil(0.95 * len(ordered)) - 1] / 1_000_000
+
+
+def peak_rss_kib() -> int | None:
+    """Return process RSS high-water mark where the OS exposes it."""
+    try:
+        resource_module = importlib.import_module("resource")
+    except ImportError:
+        return None
+    usage = getattr(resource_module, "getrusage")(
+        getattr(resource_module, "RUSAGE_SELF")
+    )
+    peak = int(usage.ru_maxrss)
+    return peak // 1024 if sys.platform == "darwin" else peak
 
 
 def make_overlap_candidates(count: int, pattern: str) -> list[_Candidate]:
@@ -105,7 +119,7 @@ def measure_overlap(args: argparse.Namespace) -> dict[str, object]:
         "median_wall_ms": statistics.median(samples) / 1_000_000,
         "p95_wall_ms": p95_ms(samples),
         "peak_python_bytes": peak,
-        "peak_rss_kib": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
+        "peak_rss_kib": peak_rss_kib(),
     }
 
 
@@ -164,7 +178,7 @@ def measure_document(args: argparse.Namespace) -> dict[str, object]:
         "median_wall_ms": statistics.median(samples) / 1_000_000,
         "p95_wall_ms": p95_ms(samples),
         "peak_python_bytes": peak,
-        "peak_rss_kib": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
+        "peak_rss_kib": peak_rss_kib(),
     }
 
 

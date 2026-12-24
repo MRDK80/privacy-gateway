@@ -6,10 +6,12 @@ The baseline is roadmap commit `dbd049899c5838f258eb6bc3e9bb6892e7fe6ac4`.
 The optimized runtime was measured at implementation commit
 `fdd9d479adbab25240d9094f67bda5621fdb270f`. The benchmark program in
 [`tools/benchmark_document_scaling.py`](../tools/benchmark_document_scaling.py)
-is identical to the private program used for both measurements. It uses only
-synthetic text and an in-memory signing backend and key. It never consults the
-system keyring, and the Library `prepare` path writes only to a temporary
-directory on the local test disk.
+reproduces the private program used for both measurements. Its RSS helper was
+later made portable after Windows CI found a platform-specific type error;
+Linux measurement behavior is unchanged. It uses only synthetic text and an
+in-memory signing backend and key. It never consults the system keyring, and
+the Library `prepare` path writes only to a temporary directory on the local
+test disk.
 
 Measurements used Linux Mint 22.3, Python 3.12.3, and an AMD Ryzen 5 5600.
 Each case ran in a fresh process, with two warm-up calls and 12 timed document
@@ -18,6 +20,8 @@ peak RSS is the process high-water mark, and peak Python allocation is from a
 separate `tracemalloc` call after timing. File writes and cleanup are included
 in document timings. These single-host samples describe this setup, not an
 availability or cross-platform latency guarantee.
+On platforms without the POSIX `resource` module, the benchmark reports a null
+RSS field while retaining wall time and traced Python allocation.
 
 The document matrix changes text length, finding density, and JSON/YAML
 collection depth while staying below the structured-input limits. `dense`
