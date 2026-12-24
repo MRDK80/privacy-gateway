@@ -449,14 +449,27 @@ def _resolve_overlaps(candidates: list[_Candidate]) -> list[_Candidate]:
     )
 
     accepted: list[_Candidate] = []
+    starts: list[int] = []
+    nonpositive_span = any(c.start >= c.end for c in sorted_cands)
     for c in sorted_cands:
-        overlaps = any(
-            not (c.end <= a.start or c.start >= a.end) for a in accepted
-        )
+        position = bisect_right(starts, c.start)
+        if nonpositive_span:
+            # Keep the historical behavior for malformed internal spans.
+            overlaps = any(
+                not (c.end <= a.start or c.start >= a.end) for a in accepted
+            )
+        else:
+            # Accepted spans are disjoint and ordered by start. Only the two
+            # neighbors can intersect a new positive-length candidate.
+            overlaps = (
+                position > 0 and accepted[position - 1].end > c.start
+            ) or (
+                position < len(accepted) and c.end > accepted[position].start
+            )
         if not overlaps:
-            accepted.append(c)
+            accepted.insert(position, c)
+            starts.insert(position, c.start)
 
-    accepted.sort(key=lambda c: c.start)
     return accepted
 
 
