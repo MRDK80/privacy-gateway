@@ -226,6 +226,40 @@ def test_round_trip_restores_original_values(workspace: Workspace) -> None:
         assert value not in result.stdout, value
 
 
+def test_documented_local_move_restores_from_other_cwd(workspace: Workspace) -> None:
+    """The signed artifact directory can move without changing its local profile."""
+    assert workspace.prepare().returncode == 0
+    reply = workspace.reply("reply.txt", "\nСтатус: заявка принята.\n")
+    original = workspace.demo / "restored.txt"
+    first = workspace.run(
+        "restore",
+        str(reply),
+        "--signing-profile", str(workspace.root / "profile"),
+        "--route", str(workspace.work / "route.json"),
+        "--out", str(original),
+    )
+    assert first.returncode == 0, first.stderr
+
+    moved = workspace.demo / "moved-work"
+    workspace.work.rename(moved)
+    relocated = workspace.demo / "restored_after_move.txt"
+    second = subprocess.run(
+        [
+            sys.executable, "-m", "privacy_gateway", "restore", "reply.txt",
+            "--signing-profile", "../profile", "--route", "moved-work/route.json",
+            "--out", "restored_after_move.txt",
+        ],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        env=workspace.env,
+        cwd=workspace.demo,
+    )
+    assert second.returncode == 0, second.stderr
+    assert relocated.read_bytes() == original.read_bytes()
+
+
 def test_strict_refusal_leaves_no_output(workspace: Workspace) -> None:
     """Неизвестный токен даёт код 5 и не публикует частичный результат."""
     assert workspace.prepare().returncode == 0

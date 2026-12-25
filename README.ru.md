@@ -3,7 +3,7 @@
 [English](https://github.com/MRDK80/privacy-gateway/blob/main/README.md) | [Русский](https://github.com/MRDK80/privacy-gateway/blob/main/README.ru.md)
 
 Translation of: README.md  
-Reviewed against commit: 159575a761b7ad44c727cd076a8b3f1d9a4a5f70
+Reviewed against commit: 5db3e6702e979ba39c2897026b7872e86e2fb704
 Translation status: current
 
 Локальный CLI-инструмент и библиотека для безопасной подготовки корпоративных
@@ -168,6 +168,15 @@ pgw prepare --signing-profile ./signing-profile input.txt --out ./pgw_out
 pgw restore --signing-profile ./signing-profile llm_reply.txt --route ./pgw_out/route.json --out restored.txt
 ```
 
+После успешной подготовки локально просмотрите `prompt.txt` перед любой
+передачей: детектор может пропустить чувствительный контекст. Если prepare
+вернул `PENDING` (код 2) или `BLOCKED` (код 3), пригодный комплект артефактов
+не создан; ничего не отправляйте. Локально оцените вход и остановитесь либо
+исправьте его перед новым prepare. Флага одобрения `PENDING` в CLI нет.
+Полный синтетический сценарий просмотра, локального переноса каталога и
+восстановления приведён в [CLI-примере](https://github.com/MRDK80/privacy-gateway/blob/main/examples/06_cli_round_trip.ru.md),
+переустановка и обновление — в [инструкции](https://github.com/MRDK80/privacy-gateway/blob/main/docs/INSTALLATION.ru.md).
+
 Строгий режим включён по умолчанию: неизвестный или искажённый токен вызывает
 отказ с кодом 5, и файл результата не создаётся. Мягкий режим включается
 только явным `--lenient` и не делает ответ модели доверенным.
@@ -225,7 +234,8 @@ cleanup и остальные гарантии определены в библ�
   документа, поэтому `[EMAIL_1]` в разных запусках может означать разные
   значения.
 - `pgw detect` — диагностика, а не разрешение на отправку исходного текста.
-- Статус `PENDING` не является мягким `OK` и требует ручного одобрения.
+- Статус `PENDING` не является мягким `OK`: ручная проверка не может
+  экспортировать артефакт, который prepare отказался создавать.
 - Защита от TOCTOU при перезаписи требует отдельного подтверждения тестами и
   аудитом реализации.
 
