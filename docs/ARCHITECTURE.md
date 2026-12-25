@@ -363,7 +363,9 @@ manifest.json  — token → encrypted_value (hex), fingerprint, entity_type
 **Что НЕ на диске:** исходные значения в открытом виде, ключ шифрования.
 
 **Где хранится ключ:** системный keyring.  
-Service: `privacy-gateway`, Username: `fernet-key`.  
+Service: `privacy_gateway`, Username активного ключа: `fernet_key`, Username
+предыдущего ключа: `fernet_key_retired`. Это сохраняемые идентификаторы keyring
+по [ADR-568](ADR-568-allonym-identity-migration.md), а не название продукта.
 Байты ключа кодируются через `latin-1` для совместимости с keyring API.
 
 **Валидация backend:** по полному имени класса (`module.qualname`) против

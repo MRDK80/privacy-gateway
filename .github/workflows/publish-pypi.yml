@@ -20,7 +20,7 @@ name: Prepare or publish PyPI release
 
 permissions: {}
 concurrency:
-  group: allonym-pypi
+  group: privacy-gateway-pypi
   cancel-in-progress: false
 
 jobs:

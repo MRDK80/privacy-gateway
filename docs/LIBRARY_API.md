@@ -1,4 +1,4 @@
-# Privacy Gateway library API
+# Allonym library API
 
 This is the public integration contract, independent of the CLI. Use public
 imports rather than internal modules. Executable quickstart, round-trip,

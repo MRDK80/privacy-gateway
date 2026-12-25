@@ -376,6 +376,7 @@ def test_active_introspection_docs_do_not_promise_key_delete() -> None:
 def test_agents_doc_links_introspection_adr() -> None:
     """AGENTS.md ссылается на интерфейс интроспекции и остаётся в лимите."""
     text = (_DOCS_ROOT / "AGENTS.md").read_text(encoding="utf-8")
+    assert "allonym --describe" in text
     assert "pgw --describe" in text
     assert "(docs/ADR-151-cli-introspection.md)" in text
     assert len(text.splitlines()) <= 500

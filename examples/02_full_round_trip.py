@@ -30,7 +30,7 @@ fake provider -> validate -> restore -> discard на синтетическом 
 
     python examples/02_full_round_trip.py
 
-Требуется активный ключ в системном keyring: ``pgw key create``.
+Требуется активный ключ в системном keyring: ``allonym key create``.
 Путь к подготовленному профилю подписи задаёт PGW_EXAMPLE_SIGNING_PROFILE.
 Пример по умолчанию использует ./signing-profile.
 """

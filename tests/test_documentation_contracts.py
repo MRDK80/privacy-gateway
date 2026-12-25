@@ -30,6 +30,7 @@ from unittest.mock import patch
 
 import pytest
 
+from allonym import keystore
 from allonym.keystore import KeyExistsError
 from allonym.models import RestoreStrictError
 from tests.conftest import run_cli
@@ -163,6 +164,19 @@ def test_security_doc_references_strict_exit_code_decisions() -> None:
     """Security-документ указывает ADR-21 и ADR-47; код 5 проверяется CLI."""
     text = (REPO_ROOT / "docs" / "SECURITY.md").read_text(encoding="utf-8")
     assert {"ADR-21", "ADR-47"} <= set(re.findall(r"ADR-\d+", text))
+
+
+def test_architecture_records_retained_keyring_identifiers() -> None:
+    """Документ и код сохраняют принятые ADR-568 имена системных ключей."""
+    identifiers = (
+        keystore._SERVICE,
+        keystore._ACTIVE_KEY,
+        keystore._RETIRED_KEY,
+    )
+    assert identifiers == ("privacy_gateway", "fernet_key", "fernet_key_retired")
+    text = (REPO_ROOT / "docs" / "ARCHITECTURE.md").read_text(encoding="utf-8")
+    assert "ADR-568" in text
+    assert all(f"`{identifier}`" in text for identifier in identifiers)
 
 
 def test_rotation_example_mentions_every_shipped_key_subcommand(
