@@ -1,17 +1,19 @@
 # ADR-526. Evaluate a local interface and integrations
 
-Status — **Proposed for owner decision; no architecture, security, or public
-contract change accepted**. [Task #526](https://github.com/MRDK80/privacy-gateway/issues/526) ·
+Status — **Accepted as evaluation direction by the owner on 25 December 2026;
+no implementation, security policy, or public contract change authorized**.
+[Task #526](https://github.com/MRDK80/privacy-gateway/issues/526) ·
 [Epic #512](https://github.com/MRDK80/privacy-gateway/issues/512) ·
 [Roadmap #505](https://github.com/MRDK80/privacy-gateway/issues/505).
 
-## Decision sought and existing boundary
+## Accepted direction and existing boundary
 
-Evaluate an **in-process adapter of the public Library API** as the first local
-prototype for a small synthetic batch. This is a choice of prototype shape, not
-approval to implement a product interface. It needs no daemon, socket, HTTP
-listener, external provider, 1C connection, or new public API. A GUI is a useful
-later client for operator review, but it does not remove the need for the same
+The owner selected a bounded **in-process adapter of the existing public
+Library API** as the first no-service design target for a small synthetic batch.
+This selects the evaluation direction, not a product implementation. It needs
+no daemon, socket, HTTP listener, external provider, 1C connection, or new
+public API. A GUI is a useful later client for operator review, but it does not
+remove the need for the same
 per-document orchestration and a separately designed review contract. A loopback
 service is deferred until a concrete interoperability need justifies a new
 authentication and process boundary; localhost alone is not authorization.
@@ -24,7 +26,7 @@ replacement spans or detector findings. CLI and Library API have independent
 contracts; a CLI JSON envelope or internal report is not an API for a GUI.
 The [ADR-525 evaluation](ADR-525-format-expansion-evaluation.md) accepts bounded
 CSV only as a **future design target**. No CSV/TSV/office input is accepted by
-this proposal or by the current facade.
+this evaluation or by the current facade.
 
 The [security policy](SECURITY.md) permits only the intended protected document
 to cross an external consumer boundary. Source and restored values, context,
@@ -84,10 +86,21 @@ to an external provider.
    be recorded only under the existing reporting boundary.
 
 The adapter needs an application policy for batch size, memory, and operator
-authority before implementation. This proposal deliberately does not define a
+authority before implementation. This accepted direction does not define a
 new Library API, precise preview model, dictionary editor, persistent queue,
 CSV invocation, service protocol, or 1C connector. Each would alter the
 surface or trust boundary and needs an owner-approved follow-on design.
+
+## Decisions left open
+
+- The bounded batch limit, memory budget, operator authority, and failure
+  handling for an actual adapter implementation.
+- A precise replacement-preview data model, dictionary editing and revision
+  workflow, and GUI state/clipboard policy.
+- Any HTTP service or real 1C transport, including authentication, process
+  identity, encoding, lifecycle, diagnostics, and Windows/1C verification.
+- A separate CSV implementation contract after ADR-525. The current selector
+  remains limited to text, JSON, and YAML.
 
 ## Synthetic acceptance evidence required before implementation
 
@@ -113,5 +126,5 @@ surface or trust boundary and needs an owner-approved follow-on design.
 This document is a design comparison on roadmap base
 `bfc6b0a496ae003321e4064b28817769746b918f`, which includes the accepted
 ADR-525 evaluation. Its before/after demo shows only the documentation diff.
-The proposed prototype remains limited to text, JSON and YAML; any later CSV
+The first design target remains limited to text, JSON and YAML; any later CSV
 implementation needs its own approved contract and verification.
