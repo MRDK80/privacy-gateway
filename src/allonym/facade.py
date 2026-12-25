@@ -1,4 +1,4 @@
-"""Privacy Gateway library facade and stable public models.
+"""Allonym library facade and stable public models.
 
 PrivacyGateway provides prepare -> external processing -> restore, followed by
 explicit discard. Only protected text is intended for the external consumer.
@@ -22,13 +22,13 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
-from privacy_gateway import context_trust as _trust
-from privacy_gateway import keystore as _keystore
-from privacy_gateway import pipeline as _pipeline
-from privacy_gateway import restore as _restore
-from privacy_gateway import routing as _routing
-from privacy_gateway.artifact_signing import signing_profile
-from privacy_gateway.exceptions import (
+from allonym import context_trust as _trust
+from allonym import keystore as _keystore
+from allonym import pipeline as _pipeline
+from allonym import restore as _restore
+from allonym import routing as _routing
+from allonym.artifact_signing import signing_profile
+from allonym.exceptions import (
     ConfigurationError,
     DetectionError,
     IntegrityError,
@@ -36,13 +36,13 @@ from privacy_gateway.exceptions import (
     RestoreError,
     StrictTokenError,
 )
-from privacy_gateway.json_document import DocumentError
-from privacy_gateway.models import ConfigurationError as _InternalConfigurationError
-from privacy_gateway.models import InputError as _InternalInputError
-from privacy_gateway.models import ProcessingStatus as _ProcessingStatus
-from privacy_gateway.models import RestoreStrictError as _InternalStrictError
-from privacy_gateway.signing_keys import SigningRegistryError
-from privacy_gateway.structured_document import DocumentFormat, parse_structured_source
+from allonym.json_document import DocumentError
+from allonym.models import ConfigurationError as _InternalConfigurationError
+from allonym.models import InputError as _InternalInputError
+from allonym.models import ProcessingStatus as _ProcessingStatus
+from allonym.models import RestoreStrictError as _InternalStrictError
+from allonym.signing_keys import SigningRegistryError
+from allonym.structured_document import DocumentFormat, parse_structured_source
 
 __all__ = [
     "CONTEXT_FORMAT_VERSION",
@@ -241,7 +241,7 @@ class RestoredPayload:
 
 
 class PrivacyGateway:
-    """Public library facade for Privacy Gateway.
+    """Public library facade for Allonym.
 
     No mutable operation state is retained across calls. Routing configuration is
     loaded per call, keys are requested per operation, and each preparation gets
@@ -491,7 +491,7 @@ class PrivacyGateway:
         """
         if not context._owned_workspace:
             raise RestoreError(
-                "Контекст не управляется этим экземпляром Privacy Gateway."
+                "Контекст не управляется этим экземпляром Allonym."
             )
 
         if self._config.keep_artifacts:

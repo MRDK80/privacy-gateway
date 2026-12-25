@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from privacy_gateway import (
+from allonym import (
     DetectionError,
     GatewayConfig,
     PrivacyGateway,

@@ -5,11 +5,11 @@ from unittest.mock import patch
 
 import pytest
 
-from privacy_gateway.detector import detect_entities, load_config
-from privacy_gateway.models import ProcessingStatus
-from privacy_gateway.pipeline import PipelineResult, prepare_pipeline
-from privacy_gateway.restore import restore_text
-from privacy_gateway.routing import RoutingConfig
+from allonym.detector import detect_entities, load_config
+from allonym.models import ProcessingStatus
+from allonym.pipeline import PipelineResult, prepare_pipeline
+from allonym.restore import restore_text
+from allonym.routing import RoutingConfig
 
 INVOICE = (
     "ИНН/КПП: 0173123456 / 014301009\n"
@@ -85,7 +85,7 @@ def test_diagnostics_and_signed_round_trip(
         "Settlement account: [RUACCOUNT_1]\n"
         "Correspondent account: [RUCORR_1]\n"
     )
-    with patch("privacy_gateway.restore.get_all_keys", return_value=[fernet_key]):
+    with patch("allonym.restore.get_all_keys", return_value=[fernet_key]):
         restored = restore_text(
             protected, result.route_path, signing_profile_dir=signing_profile
         )
@@ -127,7 +127,7 @@ def test_independent_scan_keeps_tax_cue_after_legacy_replacement(
     findings = detect_entities(source, load_config(config))
     legacy = [item for item in findings if item.entity_type.value == "ORG"]
     assert legacy
-    with patch("privacy_gateway.pipeline.detect_entities", return_value=legacy):
+    with patch("allonym.pipeline.detect_entities", return_value=legacy):
         result = prepare(source, config, signing_profile, fernet_key)
     assert result.status == ProcessingStatus.BLOCKED
     assert not (config.parent / "out").exists()
@@ -152,7 +152,7 @@ def test_tab_after_colon_preserves_field_layout(
     assert prepared.prompt_path and prepared.route_path
     protected = prepared.prompt_path.read_text(encoding="utf-8")
     assert protected == "ИНН:\t [RUINN_1]\tНомер заказа: 014301009\n"
-    with patch("privacy_gateway.restore.get_all_keys", return_value=[fernet_key]):
+    with patch("allonym.restore.get_all_keys", return_value=[fernet_key]):
         restored = restore_text(
             protected, prepared.route_path, signing_profile_dir=signing_profile
         )
@@ -262,12 +262,12 @@ def test_financial_manifest_values_do_not_depend_on_diagnostic_fingerprint(
         "ИНН: 0173123456\n"
         "ИНН физлица: 017312345673\n"
     )
-    with patch("privacy_gateway.detector._safe_fingerprint", return_value="0" * 12):
+    with patch("allonym.detector._safe_fingerprint", return_value="0" * 12):
         prepared = prepare(text, config, signing_profile, fernet_key)
     assert prepared.status == ProcessingStatus.OK
     assert prepared.prompt_path and prepared.route_path
     protected = prepared.prompt_path.read_text(encoding="utf-8")
-    with patch("privacy_gateway.restore.get_all_keys", return_value=[fernet_key]):
+    with patch("allonym.restore.get_all_keys", return_value=[fernet_key]):
         restored = restore_text(
             protected, prepared.route_path, signing_profile_dir=signing_profile
         )

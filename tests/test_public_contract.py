@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pytest
 
-from privacy_gateway.exceptions import (
+from allonym.exceptions import (
     ConfigurationError,
     DetectionError,
     IntegrityError,
@@ -25,7 +25,7 @@ from privacy_gateway.exceptions import (
     RestoreError,
     StrictTokenError,
 )
-from privacy_gateway.facade import (
+from allonym.facade import (
     CONTEXT_FORMAT_VERSION,
     GatewayConfig,
     PreparedPayload,

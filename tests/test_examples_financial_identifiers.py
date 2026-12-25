@@ -19,8 +19,8 @@ def test_financial_example_reports_all_invariants(
 ) -> None:
     monkeypatch.setenv("PGW_EXAMPLE_SIGNING_PROFILE", str(signing_profile))
     with (
-        patch("privacy_gateway.keystore.get_key", return_value=fernet_key),
-        patch("privacy_gateway.restore.get_all_keys", return_value=[fernet_key]),
+        patch("allonym.keystore.get_key", return_value=fernet_key),
+        patch("allonym.restore.get_all_keys", return_value=[fernet_key]),
         pytest.raises(SystemExit) as stopped,
     ):
         runpy.run_path(str(EXAMPLE), run_name="__main__")

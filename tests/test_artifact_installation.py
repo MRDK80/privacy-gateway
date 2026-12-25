@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import csv
 import io
 import json
 import subprocess
@@ -37,15 +38,17 @@ def test_artifact_paths_reject_private_or_unsafe_members(name: str) -> None:
 
 def test_artifact_paths_accept_product_sources_and_typing_marker() -> None:
     validate_artifact_paths({
-        "privacy_gateway/__init__.py",
-        "privacy_gateway/py.typed",
-        "privacy_gateway-0.5.0.dist-info/licenses/LICENSE",
+        "allonym/__init__.py",
+        "allonym/py.typed",
+        "allonym-0.5.0.dist-info/licenses/LICENSE",
     })
 
 
-def make_artifacts(tmp_path: Path, missing: str = "") -> tuple[Path, Path, Path]:
+def make_artifacts(
+    tmp_path: Path, missing: str = "", legacy: str = ""
+) -> tuple[Path, Path, Path]:
     source = tmp_path / "source"
-    package = source / "src/privacy_gateway"
+    package = source / "src/allonym"
     package.mkdir(parents=True)
     (package / "__init__.py").write_text('__version__ = "0.5.0"\n')
     (package / "py.typed").touch()
@@ -53,16 +56,29 @@ def make_artifacts(tmp_path: Path, missing: str = "") -> tuple[Path, Path, Path]
     sdist = tmp_path / "pkg.tar.gz"
     wheel = tmp_path / "pkg.whl"
     with zipfile.ZipFile(wheel, "w") as archive:
+        names = []
         for name in ("__init__.py", "facade.py", "py.typed"):
             if missing != "wheel/" + name:
-                archive.writestr("privacy_gateway/" + name, "")
+                archive_name = "allonym/" + name
+                archive.writestr(archive_name, "")
+                names.append(archive_name)
+        if legacy == "wheel":
+            archive.writestr("privacy_gateway/shim.py", "# synthetic\n")
+            names.append("privacy_gateway/shim.py")
+        record = "allonym-0.5.0.dist-info/RECORD"
+        output = io.StringIO()
+        csv.writer(output).writerows((name, "", "") for name in [*names, record])
+        archive.writestr(record, output.getvalue())
     with tarfile.open(sdist, "w:gz") as archive:
-        for name in (
-            "src/privacy_gateway/__init__.py",
-            "src/privacy_gateway/facade.py",
-            "src/privacy_gateway/py.typed",
+        members = [
+            "src/allonym/__init__.py",
+            "src/allonym/facade.py",
+            "src/allonym/py.typed",
             "pyproject.toml", "README.md", "LICENSE",
-        ):
+        ]
+        if legacy == "sdist":
+            members.append("src/privacy_gateway/shim.py")
+        for name in members:
             if missing == "sdist/" + name:
                 continue
             content = b"synthetic"
@@ -76,11 +92,25 @@ def test_artifacts_contain_required_sources_and_metadata(tmp_path: Path) -> None
     verify_artifact_contents(*make_artifacts(tmp_path))
 
 
+@pytest.mark.parametrize("legacy", ["wheel", "sdist"])
+def test_artifacts_reject_old_import_namespace(tmp_path: Path, legacy: str) -> None:
+    with pytest.raises(BuildGateError, match="old privacy_gateway import"):
+        verify_artifact_contents(*make_artifacts(tmp_path, legacy=legacy))
+
+
+def test_wheel_record_must_match_archive_file_list(tmp_path: Path) -> None:
+    source, sdist, wheel = make_artifacts(tmp_path)
+    with zipfile.ZipFile(wheel, "a") as archive:
+        archive.writestr("allonym/extra.py", "# synthetic\n")
+    with pytest.raises(BuildGateError, match="RECORD"):
+        verify_artifact_contents(source, sdist, wheel)
+
+
 @pytest.mark.parametrize(
     "missing",
     [
-        "wheel/py.typed", "wheel/facade.py", "sdist/src/privacy_gateway/py.typed",
-        "sdist/src/privacy_gateway/facade.py", "sdist/pyproject.toml",
+        "wheel/py.typed", "wheel/facade.py", "sdist/src/allonym/py.typed",
+        "sdist/src/allonym/facade.py", "sdist/pyproject.toml",
     ],
 )
 def test_artifacts_reject_missing_members(tmp_path: Path, missing: str) -> None:
@@ -144,9 +174,9 @@ def test_install_probe_uses_supported_console_controls(
     python.touch()
     observed = {
         "version": "0.5.0", "metadata": "0.5.0", "roundtrip": True,
-        "module_file": str(venv / "site-packages/privacy_gateway/__init__.py"),
+        "module_file": str(venv / "site-packages/allonym/__init__.py"),
     }
-    calls: list[str] = []
+    calls: list[tuple[str, str]] = []
 
     def fake_run(*args: object, **kwargs: object) -> str:
         return ""
@@ -157,13 +187,15 @@ def test_install_probe_uses_supported_console_controls(
         if "-c" in argv:
             output = json.dumps(observed)
         else:
+            program = Path(argv[0]).stem
+            assert program in {"allonym", "pgw"}
             option = argv[-1]
             assert option in {"--help", "--describe"}
-            calls.append(option)
+            calls.append((program, option))
             output = (
-                "usage: pgw"
+                f"usage: {program}"
                 if option == "--help"
-                else json.dumps({"kind": "cli_catalog", "program": "pgw"})
+                else json.dumps({"kind": "cli_catalog", "program": program})
             )
         return subprocess.CompletedProcess(argv, 0, stdout=output, stderr="")
 
@@ -173,4 +205,7 @@ def test_install_probe_uses_supported_console_controls(
         tmp_path / "artifact.whl", venv, tmp_path / "checkout",
     )
     assert result["version"] == "0.5.0"
-    assert calls == ["--help", "--describe"]
+    assert calls == [
+        ("allonym", "--help"), ("allonym", "--describe"),
+        ("pgw", "--help"), ("pgw", "--describe"),
+    ]

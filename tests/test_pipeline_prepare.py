@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 from unittest.mock import patch
 
-from privacy_gateway.models import ProcessingStatus
+from allonym.models import ProcessingStatus
 
 # Синтетические тестовые данные (не реальные)
 SYNTH_EMAIL = "user@example.com"  # pragma: allowlist secret
@@ -33,8 +33,8 @@ def _run_prepare(
     routing_yaml: str | None = None,
 ) -> tuple[ProcessingStatus, Path]:
     """Запустить pipeline.prepare_pipeline напрямую и вернуть (status, out_dir)."""
-    from privacy_gateway.pipeline import prepare_pipeline
-    from privacy_gateway.routing import load_routing_config
+    from allonym.pipeline import prepare_pipeline
+    from allonym.routing import load_routing_config
 
     out_dir = tmp_path / "out"
     cfg_path: Path | None = None
@@ -127,8 +127,8 @@ def test_prepare_from_stdin(
     signing_profile: Path, tmp_path: Path, fernet_key: bytes
 ) -> None:
     """Проверяем pipeline напрямую с source_ref=stdin."""
-    from privacy_gateway.pipeline import prepare_pipeline
-    from privacy_gateway.routing import load_routing_config
+    from allonym.pipeline import prepare_pipeline
+    from allonym.routing import load_routing_config
 
     key = fernet_key
     out_dir = tmp_path / "out_stdin"
@@ -162,9 +162,9 @@ def test_pending_returns_pending_status(
     signing_profile: Path, tmp_path: Path, fernet_key: bytes
 ) -> None:
     """Результат независимой валидации PENDING сохраняется pipeline."""
-    from privacy_gateway.pipeline import prepare_pipeline
-    from privacy_gateway.routing import load_routing_config
-    from privacy_gateway.validator import ValidationResult
+    from allonym.pipeline import prepare_pipeline
+    from allonym.routing import load_routing_config
+    from allonym.validator import ValidationResult
 
     key = fernet_key
     out_dir = tmp_path / "out_pending"
@@ -177,7 +177,7 @@ def test_pending_returns_pending_status(
         findings=[],
     )
 
-    with patch("privacy_gateway.pipeline.validate", return_value=pending_result):
+    with patch("allonym.pipeline.validate", return_value=pending_result):
         result = prepare_pipeline(
             text="hello world",
             source_ref="test",
@@ -206,8 +206,8 @@ def test_error_message_does_not_leak_value(
     signing_profile: Path, tmp_path: Path, fernet_key: bytes
 ) -> None:
     """Сообщение об ошибке не содержит найденного значения."""
-    from privacy_gateway.pipeline import prepare_pipeline
-    from privacy_gateway.routing import load_routing_config
+    from allonym.pipeline import prepare_pipeline
+    from allonym.routing import load_routing_config
 
     key = fernet_key
     out_dir = tmp_path / "out_leak"
@@ -238,8 +238,8 @@ def test_existing_output_not_overwritten(
     signing_profile: Path, tmp_path: Path, fernet_key: bytes
 ) -> None:
     """При overwrite=False существующие артефакты не затираются."""
-    from privacy_gateway.pipeline import prepare_pipeline
-    from privacy_gateway.routing import load_routing_config
+    from allonym.pipeline import prepare_pipeline
+    from allonym.routing import load_routing_config
 
     key = fernet_key
     out_dir = tmp_path / "out_nooverwrite"

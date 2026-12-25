@@ -5,12 +5,12 @@ from unittest.mock import patch
 
 import pytest
 
-from privacy_gateway.detector import DetectorConfig, detect_entities
-from privacy_gateway.models import ProcessingStatus
-from privacy_gateway.pipeline import PipelineResult, prepare_pipeline
-from privacy_gateway.restore import restore_text
-from privacy_gateway.routing import RoutingConfig
-from privacy_gateway.tokenizer import tokenize as _tokenize
+from allonym.detector import DetectorConfig, detect_entities
+from allonym.models import ProcessingStatus
+from allonym.pipeline import PipelineResult, prepare_pipeline
+from allonym.restore import restore_text
+from allonym.routing import RoutingConfig
+from allonym.tokenizer import tokenize as _tokenize
 
 INVOICE = (
     "EIN: 01-2345007\n"
@@ -78,7 +78,7 @@ def test_signed_foreign_invoice_round_trip(
     assert result.prompt_path and result.route_path
     protected = result.prompt_path.read_text(encoding="utf-8")
     assert protected == EXPECTED
-    with patch("privacy_gateway.restore.get_all_keys", return_value=[fernet_key]):
+    with patch("allonym.restore.get_all_keys", return_value=[fernet_key]):
         restored = restore_text(
             protected, result.route_path, signing_profile_dir=signing_profile
         )
@@ -144,8 +144,8 @@ def test_independent_guard_blocks_when_only_country_cue_is_replaced(
     ]
     assert len(findings) == 2 and len(routing_only) == 1
     with (
-        patch("privacy_gateway.pipeline.detect_entities", return_value=routing_only),
-        patch("privacy_gateway.pipeline.tokenize", wraps=_tokenize) as tokenize,
+        patch("allonym.pipeline.detect_entities", return_value=routing_only),
+        patch("allonym.pipeline.tokenize", wraps=_tokenize) as tokenize,
     ):
         result = prepare(text, config, signing_profile, fernet_key)
     tokenize.assert_called_once()
@@ -214,7 +214,7 @@ def test_swift_bic_xk_is_replaced_and_restored(
     assert result.prompt_path and result.route_path
     protected = result.prompt_path.read_text(encoding="utf-8")
     assert protected == "BIC/SWIFT:\t«[SWIFTBIC_1]»\n"
-    with patch("privacy_gateway.restore.get_all_keys", return_value=[fernet_key]):
+    with patch("allonym.restore.get_all_keys", return_value=[fernet_key]):
         restored = restore_text(
             protected, result.route_path, signing_profile_dir=signing_profile
         )

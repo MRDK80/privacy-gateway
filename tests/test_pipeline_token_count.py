@@ -15,9 +15,9 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from privacy_gateway.crypto import generate_key
-from privacy_gateway.models import ProcessingStatus
-from privacy_gateway.pipeline import PipelineResult
+from allonym.crypto import generate_key
+from allonym.models import ProcessingStatus
+from allonym.pipeline import PipelineResult
 
 MockKeyring = tuple[MagicMock, bytes]
 
@@ -42,7 +42,7 @@ def fernet_key() -> bytes:
 @pytest.fixture()
 def mock_keyring(fernet_key: bytes) -> Iterator[MockKeyring]:
     with patch(
-        "privacy_gateway.pipeline.get_key", return_value=fernet_key
+        "allonym.pipeline.get_key", return_value=fernet_key
     ) as m:
         yield m, fernet_key
 
@@ -51,8 +51,8 @@ def _run_prepare(
     signing_profile: Path, tmp_path: Path, key: bytes, text: str = SYNTH_TEXT
 ) -> PipelineResult:
     """Запустить prepare_pipeline и вернуть результат. Проверяет статус OK."""
-    from privacy_gateway.pipeline import prepare_pipeline
-    from privacy_gateway.routing import load_routing_config
+    from allonym.pipeline import prepare_pipeline
+    from allonym.routing import load_routing_config
 
     out_dir = tmp_path / "out"
     cfg = load_routing_config(None)

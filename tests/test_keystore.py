@@ -10,8 +10,8 @@ from unittest.mock import MagicMock
 
 import pytest
 
-import privacy_gateway.keystore as ks
-from privacy_gateway.keystore import (
+import allonym.keystore as ks
+from allonym.keystore import (
     KeyNotFoundError,
     KeystoreError,
 )

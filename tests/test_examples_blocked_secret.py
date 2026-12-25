@@ -18,8 +18,8 @@ from unittest.mock import patch
 
 import pytest
 
-from privacy_gateway import DetectionError, GatewayConfig, PrivacyGateway
-from privacy_gateway.crypto import generate_key
+from allonym import DetectionError, GatewayConfig, PrivacyGateway
+from allonym.crypto import generate_key
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 EXAMPLE_PATH = REPO_ROOT / "examples" / "03_blocked_secret.py"
@@ -101,7 +101,7 @@ def test_blocked_secret_reports_expected_invariants(
     """Пример завершается кодом 0 и печатает ожидаемые инварианты."""
     key = generate_key()
     with (
-        patch("privacy_gateway.keystore.get_key", return_value=key),
+        patch("allonym.keystore.get_key", return_value=key),
         pytest.raises(SystemExit) as excinfo,
     ):
         _run_example()
@@ -123,7 +123,7 @@ def test_output_hides_secret_and_artifacts(
 
     key = generate_key()
     with (
-        patch("privacy_gateway.keystore.get_key", return_value=key),
+        patch("allonym.keystore.get_key", return_value=key),
         pytest.raises(SystemExit),
     ):
         _run_example()
@@ -150,7 +150,7 @@ def test_provider_is_never_called(temp_root: Path) -> None:
     spy = namespace["SpyProvider"]()
 
     key = generate_key()
-    with patch("privacy_gateway.keystore.get_key", return_value=key):
+    with patch("allonym.keystore.get_key", return_value=key):
         assert namespace["run_blocked_secret_demo"](spy) == 0
 
     assert spy.calls == 0
@@ -178,7 +178,7 @@ def test_prepare_raises_blocked_detection_error(
 
     key = generate_key()
     with (
-        patch("privacy_gateway.keystore.get_key", return_value=key),
+        patch("allonym.keystore.get_key", return_value=key),
         pytest.raises(DetectionError) as excinfo,
     ):
         gateway.prepare(namespace["SYNTHETIC_REQUEST"], correlation_id="blocked")
@@ -199,7 +199,7 @@ def test_regular_entity_alone_does_not_block(
     gateway = _gateway(workspace, signing_profile)
 
     key = generate_key()
-    with patch("privacy_gateway.keystore.get_key", return_value=key):
+    with patch("allonym.keystore.get_key", return_value=key):
         prepared = gateway.prepare(
             namespace["SYNTHETIC_REQUEST_WITHOUT_SECRET"],
             correlation_id="allowed",
@@ -222,7 +222,7 @@ def test_example_output_is_deterministic(
     outputs: list[str] = []
     for _ in range(2):
         with (
-            patch("privacy_gateway.keystore.get_key", return_value=key),
+            patch("allonym.keystore.get_key", return_value=key),
             pytest.raises(SystemExit) as excinfo,
         ):
             _run_example()

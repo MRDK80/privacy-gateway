@@ -30,8 +30,8 @@ from unittest.mock import patch
 
 import pytest
 
-from privacy_gateway.keystore import KeyExistsError
-from privacy_gateway.models import RestoreStrictError
+from allonym.keystore import KeyExistsError
+from allonym.models import RestoreStrictError
 from tests.conftest import run_cli
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -114,7 +114,7 @@ def test_duplicate_create_exit_code_matches_docs(
 ) -> None:
     """Повторный pgw key create завершается кодом 3 без пустого stderr."""
     with patch(
-        "privacy_gateway.keystore.create_key",
+        "allonym.keystore.create_key",
         side_effect=KeyExistsError("Ключ уже существует."),
     ):
         code = run_cli("key", "create")
@@ -132,7 +132,7 @@ def test_strict_restore_exit_code_matches_docs(
     reply = tmp_path / "reply.txt"
     reply.write_text("[EMAIL_1]", encoding="utf-8")
     with patch(
-        "privacy_gateway.restore.restore_text",
+        "allonym.restore.restore_text",
         side_effect=RestoreStrictError("строгий отказ"),
     ):
         code = run_cli("restore", str(reply), "--route", str(tmp_path / "route.json"))

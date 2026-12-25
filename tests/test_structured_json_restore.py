@@ -6,22 +6,22 @@ from pathlib import Path
 
 import pytest
 
-from privacy_gateway.artifact_signing import (
+from allonym.artifact_signing import (
     ArtifactIntegrityError,
     sign_route,
     signature_path,
 )
-from privacy_gateway.artifact_signing import (
+from allonym.artifact_signing import (
     signing_profile as open_signing_profile,
 )
-from privacy_gateway.manifest import build_manifest, serialize_manifest
-from privacy_gateway.models import (
+from allonym.manifest import build_manifest, serialize_manifest
+from allonym.models import (
     ConfigurationError,
     EntityType,
     RestoreStrictError,
     TokenRecord,
 )
-from privacy_gateway.restore import RestoreError, restore_text
+from allonym.restore import RestoreError, restore_text
 from tests.conftest import input_file, run_cli
 
 ORIGINAL = 'Папка "А"\\Вход [TEXT_1]'
@@ -34,7 +34,7 @@ def route(
     fernet_key: bytes,
     monkeypatch: pytest.MonkeyPatch,
 ) -> Path:
-    monkeypatch.setattr("privacy_gateway.restore.get_all_keys", lambda: [fernet_key])
+    monkeypatch.setattr("allonym.restore.get_all_keys", lambda: [fernet_key])
     record = TokenRecord("[EMAIL_1]", EntityType.EMAIL, "synthetic")
     manifest = serialize_manifest(
         build_manifest([record], [ORIGINAL], fernet_key)

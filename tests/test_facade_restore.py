@@ -17,8 +17,8 @@ from unittest.mock import patch
 
 import pytest
 
-from privacy_gateway.crypto import generate_key
-from privacy_gateway.exceptions import (
+from allonym.crypto import generate_key
+from allonym.exceptions import (
     ConfigurationError,
     IntegrityError,
     KeyStoreError,
@@ -26,12 +26,12 @@ from privacy_gateway.exceptions import (
     RestoreError,
     StrictTokenError,
 )
-from privacy_gateway.facade import (
+from allonym.facade import (
     GatewayConfig,
     PreparedPayload,
     PrivacyGateway,
 )
-from privacy_gateway.keystore import KeyNotFoundError
+from allonym.keystore import KeyNotFoundError
 
 SYNTH_EMAIL = "user@example.com"  # pragma: allowlist secret
 SYNTH_IP = "192.0.2.10"
@@ -51,9 +51,9 @@ def fernet_key() -> bytes:
 @pytest.fixture()
 def mock_keyring(fernet_key: bytes) -> Iterator[bytes]:
     """Подменяет доступ к ключам в подготовке и восстановлении."""
-    with patch("privacy_gateway.keystore.get_key", return_value=fernet_key):
+    with patch("allonym.keystore.get_key", return_value=fernet_key):
         with patch(
-            "privacy_gateway.restore.get_all_keys",
+            "allonym.restore.get_all_keys",
             return_value=[fernet_key],
         ):
             yield fernet_key
@@ -266,7 +266,7 @@ def test_foreign_key_raises_integrity_error(
     prepared = gateway.prepare(SYNTH_TEXT)
 
     with patch(
-        "privacy_gateway.restore.get_all_keys",
+        "allonym.restore.get_all_keys",
         return_value=[generate_key()],
     ):
         with pytest.raises(IntegrityError) as exc_info:
@@ -284,7 +284,7 @@ def test_missing_key_raises_keystore_error(
     prepared = gateway.prepare(SYNTH_TEXT)
 
     with patch(
-        "privacy_gateway.restore.get_all_keys",
+        "allonym.restore.get_all_keys",
         side_effect=KeyNotFoundError("no key"),
     ):
         with pytest.raises(KeyStoreError):
@@ -339,7 +339,7 @@ def test_signed_pair_substitution_fails_before_decryption(
         route = json.loads(route_path.read_text(encoding="utf-8"))
         route["manifest_sha256"] = hashlib.sha256(manifest).hexdigest()
         route_path.write_text(json.dumps(route), encoding="utf-8")
-        with patch("privacy_gateway.restore.get_all_keys") as fernet:
+        with patch("allonym.restore.get_all_keys") as fernet:
             with pytest.raises(IntegrityError):
                 gateway.restore(a.text, context=a.context)
             fernet.assert_not_called()
@@ -394,7 +394,7 @@ def test_profile_error_is_public_configuration_error(
 
 def test_absent_profile_fails_before_encryption_key_access(tmp_path: Path) -> None:
     gateway = PrivacyGateway(GatewayConfig(workspace_dir=tmp_path))
-    with patch("privacy_gateway.keystore.get_key") as fernet:
+    with patch("allonym.keystore.get_key") as fernet:
         with pytest.raises(ConfigurationError):
             gateway.prepare(SYNTH_TEXT)
         fernet.assert_not_called()

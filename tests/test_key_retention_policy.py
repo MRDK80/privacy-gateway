@@ -23,14 +23,14 @@ import json
 
 import pytest
 
-import privacy_gateway.keystore as ks
-from privacy_gateway.crypto import (
+import allonym.keystore as ks
+from allonym.crypto import (
     DecryptionError,
     decrypt_multi,
     encrypt_multi,
     generate_key,
 )
-from privacy_gateway.keystore import KeystoreError
+from allonym.keystore import KeystoreError
 
 _PLAINTEXT = "user@example.com"
 

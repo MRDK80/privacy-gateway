@@ -9,13 +9,13 @@ import sys
 
 import pytest
 
-import privacy_gateway
+import allonym
 
 
 def _run(*args: str) -> subprocess.CompletedProcess[str]:
     """Вызвать CLI как отдельный процесс и вернуть результат."""
     return subprocess.run(
-        [sys.executable, "-m", "privacy_gateway", *args],
+        [sys.executable, "-m", "allonym", *args],
         capture_output=True,
         text=True,
         encoding="utf-8",
@@ -25,27 +25,27 @@ def _run(*args: str) -> subprocess.CompletedProcess[str]:
 
 
 def test_package_importable() -> None:
-    """Пакет privacy_gateway должен импортироваться."""
-    assert isinstance(privacy_gateway.__version__, str)
-    assert privacy_gateway.__version__
+    """Пакет allonym должен импортироваться."""
+    assert isinstance(allonym.__version__, str)
+    assert allonym.__version__
 
 
 def test_version_matches_distribution_metadata() -> None:
     """__version__ должен совпадать с версией установленного дистрибутива."""
-    distribution_version = importlib.metadata.version("privacy-gateway")
-    assert privacy_gateway.__version__ == distribution_version
+    distribution_version = importlib.metadata.version("allonym")
+    assert allonym.__version__ == distribution_version
 
 
 def test_help_exit_code() -> None:
-    """python -m privacy_gateway --help должен завершаться с кодом 0."""
+    """python -m allonym --help должен завершаться с кодом 0."""
     result = _run("--help")
     assert result.returncode == 0, result.stderr
 
 
 def test_help_contains_product_name() -> None:
-    """Вывод help должен содержать название 'Privacy Gateway'."""
+    """Вывод help должен содержать название Allonym."""
     result = _run("--help")
-    assert "Privacy Gateway" in result.stdout
+    assert "Allonym" in result.stdout
 
 
 def test_prepare_subcommand_visible_in_help() -> None:

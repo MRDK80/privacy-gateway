@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from privacy_gateway.financial import inspect_members
-from privacy_gateway.financial_validation import JsonFinancialValidation
-from privacy_gateway.json_document import DocumentError, JsonValue
-from privacy_gateway.models import (
+from allonym.financial import inspect_members
+from allonym.financial_validation import JsonFinancialValidation
+from allonym.json_document import DocumentError, JsonValue
+from allonym.models import (
     DetectedEntity,
     DetectionConfidence,
     TokenRecord,

@@ -19,6 +19,8 @@ from __future__ import annotations
 
 import argparse
 import ast
+import csv
+import io
 import json
 import os
 import shutil
@@ -33,8 +35,8 @@ from email import message_from_bytes, message_from_string
 from email.message import Message
 from pathlib import Path, PurePosixPath
 
-DIST_NAME = "privacy-gateway"
-IMPORT_NAME = "privacy_gateway"
+DIST_NAME = "allonym"
+IMPORT_NAME = "allonym"
 INIT_RELPATH = Path("src") / IMPORT_NAME / "__init__.py"
 DEFAULT_BUILD_PIN = "1.6.0"
 EXPECTED_LICENSE_EXPRESSION = "MIT"
@@ -312,6 +314,17 @@ def verify_artifact_contents(source: Path, sdist: Path, wheel: Path) -> None:
         wheel_names = {
             item.filename for item in archive.infolist() if not item.is_dir()
         }
+        record_names = [
+            name for name in wheel_names if name.endswith(".dist-info/RECORD")
+        ]
+        if len(record_names) != 1:
+            raise BuildGateError("wheel must contain exactly one RECORD")
+        record_text = archive.read(record_names[0]).decode("utf-8")
+        record_files = {
+            row[0] for row in csv.reader(io.StringIO(record_text)) if row
+        }
+        if record_files != wheel_names:
+            raise BuildGateError("wheel RECORD does not match wheel file list")
     with tarfile.open(sdist) as archive:
         members = archive.getmembers()
         if any(not (item.isfile() or item.isdir()) for item in members):
@@ -330,6 +343,10 @@ def verify_artifact_contents(source: Path, sdist: Path, wheel: Path) -> None:
         }
     for names in (wheel_names, sdist_names):
         validate_artifact_paths(names)
+    if any(name.startswith("privacy_gateway/") for name in wheel_names):
+        raise BuildGateError("wheel contains the old privacy_gateway import")
+    if any(name.startswith("src/privacy_gateway/") for name in sdist_names):
+        raise BuildGateError("sdist contains the old privacy_gateway import")
     if not required <= wheel_names or not {
         "src/" + name for name in required
     } <= sdist_names:
@@ -424,17 +441,18 @@ INSTALLED_SMOKE = textwrap.dedent(
         raise AssertionError("system keyring access during installed smoke")
     keyring.get_keyring = reject_keyring
 
-    import privacy_gateway as pkg
-    from privacy_gateway import GatewayConfig, PrivacyGateway
-    from privacy_gateway.crypto import generate_key
-    from privacy_gateway.signing_keys import SigningKeys
+    import allonym as pkg
+    from allonym import GatewayConfig, PrivacyGateway
+    from allonym.crypto import generate_key
+    from allonym.signing_keys import SigningKeys
 
     module = Path(pkg.__file__).resolve()
     assert Path(sys.prefix).resolve() in module.parents
     assert module.with_name("py.typed").is_file()
-    entry = [item for item in md.distribution("privacy-gateway").entry_points
-             if item.group == "console_scripts" and item.name == "pgw"]
-    assert len(entry) == 1 and entry[0].value == "privacy_gateway.bootstrap:main"
+    entry = {item.name: item for item in md.distribution("allonym").entry_points
+             if item.group == "console_scripts" and item.name in {"allonym", "pgw"}}
+    assert set(entry) == {"allonym", "pgw"}
+    assert all(item.value == "allonym.bootstrap:main" for item in entry.values())
 
     root = Path.cwd()
     config = root / "entities.yaml"
@@ -442,7 +460,7 @@ INSTALLED_SMOKE = textwrap.dedent(
     # Exercise the installed doctor with a synthetic capability, never host keyring.
     import contextlib
     import io
-    from privacy_gateway import doctor
+    from allonym import doctor
     report = io.StringIO()
     saved_argv = sys.argv
     sys.argv = ["pgw", "doctor", "--entities-config", str(config)]
@@ -450,7 +468,7 @@ INSTALLED_SMOKE = textwrap.dedent(
         with patch.object(doctor, "keyring_capability", return_value="OK"):
             with contextlib.redirect_stdout(report):
                 try:
-                    entry[0].load()()
+                    entry["pgw"].load()()
                 except SystemExit as result:
                     assert result.code == 0
                 else:
@@ -475,9 +493,9 @@ INSTALLED_SMOKE = textwrap.dedent(
     memory.set_password.side_effect = lambda service, name, value: seeds.update(
         {(service, name): value}
     )
-    with patch("privacy_gateway.keystore.get_key", return_value=key), patch(
-        "privacy_gateway.restore.get_all_keys", return_value=[key]
-    ), patch("privacy_gateway.signing_keys._get_backend", return_value=memory):
+    with patch("allonym.keystore.get_key", return_value=key), patch(
+        "allonym.restore.get_all_keys", return_value=[key]
+    ), patch("allonym.signing_keys._get_backend", return_value=memory):
         signing = SigningKeys(profile)
         signing.activate(signing.stage_rotation())
         prepared = gateway.prepare(original, correlation_id="installed-smoke")
@@ -490,7 +508,7 @@ INSTALLED_SMOKE = textwrap.dedent(
             gateway.discard(prepared.context)
     assert not any(workspace.iterdir())
     print(json.dumps({"version": pkg.__version__,
-                      "metadata": md.version("privacy-gateway"),
+                      "metadata": md.version("allonym"),
                       "module_file": str(module), "roundtrip": True,
                       "console_doctor": True}))
     """
@@ -528,18 +546,27 @@ def probe_clean_venv(
         or venv_dir.resolve() not in module.parents
     ):
         raise BuildGateError("module imported outside the clean environment")
-    script = python.parent / ("pgw.exe" if sys.platform == "win32" else "pgw")
-    for argument in ("--help", "--describe"):
-        result = subprocess.run(
-            [str(script), argument], cwd=smoke, env=env,
-            text=True, encoding="utf-8", capture_output=True, timeout=30, check=False,
+    for program in ("allonym", "pgw"):
+        script = python.parent / (
+            program + (".exe" if sys.platform == "win32" else "")
         )
-        if result.returncode != 0 or not result.stdout.strip():
-            raise BuildGateError("installed console entry failed: " + argument)
-        if argument == "--describe":
-            catalog = json.loads(result.stdout)
-            if catalog.get("kind") != "cli_catalog" or catalog.get("program") != "pgw":
-                raise BuildGateError("installed CLI catalog mismatch")
+        for argument in ("--help", "--describe"):
+            result = subprocess.run(
+                [str(script), argument],
+                cwd=smoke, env=env, text=True, encoding="utf-8",
+                capture_output=True, timeout=30, check=False,
+            )
+            if result.returncode != 0 or not result.stdout.strip():
+                raise BuildGateError(
+                    f"installed console entry failed: {program} {argument}"
+                )
+            if argument == "--describe":
+                catalog = json.loads(result.stdout)
+                if (
+                    catalog.get("kind") != "cli_catalog"
+                    or catalog.get("program") != program
+                ):
+                    raise BuildGateError("installed CLI catalog mismatch: " + program)
     return observed
 
 

@@ -7,14 +7,14 @@ from pathlib import Path
 
 import pytest
 
-from privacy_gateway.crypto import DecryptionError, generate_key
-from privacy_gateway.manifest import (
+from allonym.crypto import DecryptionError, generate_key
+from allonym.manifest import (
     build_manifest,
     decrypt_manifest_entry,
     load_manifest,
     save_manifest,
 )
-from privacy_gateway.models import EntityType, TokenRecord
+from allonym.models import EntityType, TokenRecord
 
 _SYNTHETIC_EMAIL = "user@example.com"  # pragma: allowlist secret
 _SYNTHETIC_IP = "192.0.2.10"  # pragma: allowlist secret

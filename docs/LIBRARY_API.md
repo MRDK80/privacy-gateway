@@ -12,7 +12,7 @@ Russian user journeys remain available through the bilingual examples guides.
 ## Public imports
 
 ```python
-from privacy_gateway import (
+from allonym import (
     GatewayConfig,
     PreparedPayload,
     PrivacyGateway,
@@ -182,7 +182,7 @@ an arbitrary traceback, internal exception cause or application diagnostics.
 `text` and the `handle_*` functions below are application-provided placeholders:
 
 ```python
-from privacy_gateway import (
+from allonym import (
     DetectionError,
     IntegrityError,
     KeyStoreError,

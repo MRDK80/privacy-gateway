@@ -38,7 +38,7 @@ import os
 import tempfile
 from pathlib import Path
 
-from privacy_gateway import DetectionError, GatewayConfig, PrivacyGateway
+from allonym import DetectionError, GatewayConfig, PrivacyGateway
 
 ENTITIES_CONFIG = Path("config.example") / "entities.yaml"
 

@@ -9,15 +9,15 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-from privacy_gateway.json_document import MAX_JSON_BYTES, DocumentError
-from privacy_gateway.models import (
+from allonym.json_document import MAX_JSON_BYTES, DocumentError
+from allonym.models import (
     EncodingError,
     InputError,
     InputSource,
     InputText,
     UnsupportedInputError,
 )
-from privacy_gateway.structured_document import StructuredFormat
+from allonym.structured_document import StructuredFormat
 
 # Консервативный лимит по умолчанию — 512 КБ.
 # Значение также задаётся в config.example/safety.yaml (max_input_bytes).

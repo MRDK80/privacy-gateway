@@ -14,7 +14,7 @@ from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from typing import NoReturn
 
-from privacy_gateway import __version__
+from allonym import __version__
 
 _CHECKS = ("PACKAGE", "PYTHON", "DEPENDENCIES", "KEYRING", "CONFIG", "OPTIONAL")
 _PROBE_SECONDS = 5
@@ -142,7 +142,7 @@ def diagnose(config: Path | None) -> dict[str, str]:
     try:
         statuses["PACKAGE"] = (
             "OK"
-            if importlib.metadata.version("privacy-gateway") == __version__
+            if importlib.metadata.version("allonym") == __version__
             else "FAILURE"
         )
     except Exception:
@@ -166,7 +166,7 @@ def diagnose(config: Path | None) -> dict[str, str]:
         statuses["CONFIG"] = "NOT_AVAILABLE"
         if "yaml" in available:
             try:
-                from privacy_gateway.detector import load_config
+                from allonym.detector import load_config
 
                 load_config(config)
             except Exception:
@@ -200,7 +200,8 @@ def configure_parser(parser: argparse.ArgumentParser) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = _Parser(prog="pgw doctor", allow_abbrev=False)
+    program = "pgw" if Path(sys.argv[0]).stem == "pgw" else "allonym"
+    parser = _Parser(prog=f"{program} doctor", allow_abbrev=False)
     configure_parser(parser)
     args = parser.parse_args(argv)
     old = sys.dont_write_bytecode

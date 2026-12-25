@@ -24,7 +24,7 @@ from __future__ import annotations
 
 from cryptography.fernet import Fernet, InvalidToken, MultiFernet
 
-from privacy_gateway.models import ConfigurationError
+from allonym.models import ConfigurationError
 
 
 class DecryptionError(Exception):

@@ -25,8 +25,8 @@ import re
 from dataclasses import dataclass, field
 from typing import Literal
 
-from privacy_gateway.financial import FINANCIAL_TYPES
-from privacy_gateway.models import EntityType, ProcessingStatus
+from allonym.financial import FINANCIAL_TYPES
+from allonym.models import EntityType, ProcessingStatus
 
 # ---------------------------------------------------------------------------
 # Константы

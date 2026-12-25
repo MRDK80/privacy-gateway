@@ -8,13 +8,13 @@ from typing import Literal
 
 import pytest
 
-from privacy_gateway import GatewayConfig, PrivacyGateway
-from privacy_gateway.detector import DetectorConfig, detect_entities
-from privacy_gateway.json_prepare import ProtectionError, protect_document
-from privacy_gateway.models import EntityType, ProcessingStatus
-from privacy_gateway.pipeline import PipelineResult, _protect_text
-from privacy_gateway.routing import RoutingConfig
-from privacy_gateway.structured_document import parse_structured
+from allonym import GatewayConfig, PrivacyGateway
+from allonym.detector import DetectorConfig, detect_entities
+from allonym.json_prepare import ProtectionError, protect_document
+from allonym.models import EntityType, ProcessingStatus
+from allonym.pipeline import PipelineResult, _protect_text
+from allonym.routing import RoutingConfig
+from allonym.structured_document import parse_structured
 from tests.conftest import run_cli
 
 
@@ -161,9 +161,9 @@ def test_library_and_cli_document_round_trip(
         )
     else:
         source = f"{field}: {target}\npublic_document: {public}\n"
-    monkeypatch.setattr("privacy_gateway.keystore.get_key", lambda: fernet_key)
-    monkeypatch.setattr("privacy_gateway.restore.get_all_keys", lambda: [fernet_key])
-    monkeypatch.setattr("privacy_gateway.cli.get_key", lambda: fernet_key)
+    monkeypatch.setattr("allonym.keystore.get_key", lambda: fernet_key)
+    monkeypatch.setattr("allonym.restore.get_all_keys", lambda: [fernet_key])
+    monkeypatch.setattr("allonym.cli.get_key", lambda: fernet_key)
     gateway = PrivacyGateway(
         GatewayConfig(
             workspace_dir=tmp_path / "workspace",

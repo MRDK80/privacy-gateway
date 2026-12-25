@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from privacy_gateway.models import DetectedEntity, DetectionConfidence, EntityType
-from privacy_gateway.tokenizer import tokenize
+from allonym.models import DetectedEntity, DetectionConfidence, EntityType
+from allonym.tokenizer import tokenize
 
 
 def _make_entity(

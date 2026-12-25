@@ -10,14 +10,14 @@ from pathlib import Path
 
 import pytest
 
-import privacy_gateway
+import allonym
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 _PYPROJECT_PATH = _REPO_ROOT / "pyproject.toml"
-_INIT_PATH = _REPO_ROOT / "src" / "privacy_gateway" / "__init__.py"
+_INIT_PATH = _REPO_ROOT / "src" / "allonym" / "__init__.py"
 
-_DISTRIBUTION_NAME = "privacy-gateway"
-_VERSION_ATTR = "privacy_gateway.__version__"
+_DISTRIBUTION_NAME = "allonym"
+_VERSION_ATTR = "allonym.__version__"
 
 
 def _version_literal_nodes() -> list[ast.expr]:
@@ -39,7 +39,7 @@ def test_version_is_single_string_literal() -> None:
     assert len(nodes) == 1, "__version__ присваивается не ровно один раз"
     literal = ast.literal_eval(nodes[0])
     assert isinstance(literal, str)
-    assert literal == privacy_gateway.__version__
+    assert literal == allonym.__version__
 
 
 def test_init_does_not_read_distribution_metadata() -> None:
@@ -71,7 +71,7 @@ def test_version_readable_without_distribution_metadata(
     monkeypatch.setattr(importlib.metadata, "version", _missing)
     with pytest.raises(importlib.metadata.PackageNotFoundError):
         importlib.metadata.version(_DISTRIBUTION_NAME)
-    reloaded = importlib.reload(privacy_gateway)
+    reloaded = importlib.reload(allonym)
     assert isinstance(reloaded.__version__, str)
     assert reloaded.__version__
     assert "__version__" in reloaded.__all__

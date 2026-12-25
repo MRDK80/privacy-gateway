@@ -8,15 +8,15 @@ from pathlib import Path
 
 import pytest
 
-from privacy_gateway import (
+from allonym import (
     GatewayConfig,
     IntegrityError,
     PrivacyGateway,
     StrictTokenError,
 )
-from privacy_gateway.artifact_signing import signature_path
-from privacy_gateway.structured_document import DocumentFormat
-from privacy_gateway.yaml_document import parse_yaml_document
+from allonym.artifact_signing import signature_path
+from allonym.structured_document import DocumentFormat
+from allonym.yaml_document import parse_yaml_document
 from tests.conftest import run_cli
 
 
@@ -47,8 +47,8 @@ def test_signed_pair_replay_and_refusal_per_format(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     """An intact pair replays; strict/tampered attempts reveal no source values."""
-    monkeypatch.setattr("privacy_gateway.keystore.get_key", lambda: fernet_key)
-    monkeypatch.setattr("privacy_gateway.restore.get_all_keys", lambda: [fernet_key])
+    monkeypatch.setattr("allonym.keystore.get_key", lambda: fernet_key)
+    monkeypatch.setattr("allonym.restore.get_all_keys", lambda: [fernet_key])
     gateway = PrivacyGateway(
         GatewayConfig(
             workspace_dir=tmp_path / "workspace",

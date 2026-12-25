@@ -16,8 +16,8 @@ from typing import Any
 
 import yaml
 
-from privacy_gateway.financial import inspect_fields
-from privacy_gateway.models import (
+from allonym.financial import inspect_fields
+from allonym.models import (
     ConfigurationError,
     DetectedEntity,
     DetectionConfidence,
@@ -588,7 +588,7 @@ def detect_with_model_spans(
     resolved = _resolve_overlaps(candidates)
     model_spans: set[tuple[int, int, str]] = set()
     if config.ner_model_dir is not None:
-        from privacy_gateway.local_ner import model_spans_for
+        from allonym.local_ner import model_spans_for
 
         model_spans = model_spans_for(config.ner_model_dir, text, supplemental)
         model_candidates = [

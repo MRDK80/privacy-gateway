@@ -17,10 +17,10 @@ from unittest.mock import patch
 
 from cryptography.fernet import Fernet
 
-from privacy_gateway import GatewayConfig, PrivacyGateway
-from privacy_gateway.detector import _Candidate, _resolve_overlaps
-from privacy_gateway.models import DetectionConfidence, EntityType
-from privacy_gateway.signing_keys import SigningKeys
+from allonym import GatewayConfig, PrivacyGateway
+from allonym.detector import _Candidate, _resolve_overlaps
+from allonym.models import DetectionConfidence, EntityType
+from allonym.signing_keys import SigningKeys
 
 
 class MemorySigningBackend:
@@ -132,8 +132,8 @@ def measure_document(args: argparse.Namespace) -> dict[str, object]:
         profile = root / "profile"
         profile.mkdir(mode=0o700)
         with (
-            patch("privacy_gateway.signing_keys._get_backend", lambda: backend),
-            patch("privacy_gateway.keystore.get_key", lambda: key),
+            patch("allonym.signing_keys._get_backend", lambda: backend),
+            patch("allonym.keystore.get_key", lambda: key),
         ):
             signing = SigningKeys(profile)
             signing.activate(signing.stage_rotation())

@@ -46,11 +46,11 @@ from unittest.mock import patch
 
 import pytest
 
-from privacy_gateway import context_trust as trust
-from privacy_gateway import keystore as _keystore
-from privacy_gateway.crypto import generate_key
-from privacy_gateway.exceptions import RestoreError
-from privacy_gateway.facade import GatewayConfig, PrivacyGateway
+from allonym import context_trust as trust
+from allonym import keystore as _keystore
+from allonym.crypto import generate_key
+from allonym.exceptions import RestoreError
+from allonym.facade import GatewayConfig, PrivacyGateway
 
 SYNTH_EMAIL = "user@example.com"  # pragma: allowlist secret
 SYNTH_IP = "192.0.2.10"
@@ -79,9 +79,9 @@ posix_only = pytest.mark.skipif(
 def mock_keyring() -> Iterator[bytes]:
     """Подменяет доступ к ключам в подготовке и восстановлении."""
     key = generate_key()
-    with patch("privacy_gateway.keystore.get_key", return_value=key):
+    with patch("allonym.keystore.get_key", return_value=key):
         with patch(
-            "privacy_gateway.restore.get_all_keys", return_value=[key]
+            "allonym.restore.get_all_keys", return_value=[key]
         ):
             yield key
 
@@ -396,7 +396,7 @@ def test_valid_cleanup_survives_unavailable_keystore(
     workspace = _workspace_of(base)
 
     with patch(
-        "privacy_gateway.keystore.get_key",
+        "allonym.keystore.get_key",
         side_effect=_keystore.KeystoreError("keystore недоступен"),
     ):
         gateway.discard(prepared.context)
