@@ -1536,3 +1536,10 @@ Implementation is tracked in [#439](https://github.com/MRDK80/privacy-gateway/is
 [ADR-440](ADR-440-structured-yaml.md) defines the accepted YAML subset,
 resource limits, signed route binding and semantic restoration.
 Implementation is tracked in [#441](https://github.com/MRDK80/privacy-gateway/issues/441).
+
+## ADR-568. Allonym identity and compatibility migration
+
+[ADR-568](ADR-568-allonym-identity-migration.md) records the owner-accepted
+distribution/import/CLI rename, the `pgw` compatibility window, and the
+protected internal identities that remain stable. Implementation and release
+are separate tasks under [#567](https://github.com/MRDK80/privacy-gateway/issues/567).

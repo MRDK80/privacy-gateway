@@ -1,9 +1,9 @@
-# Примеры использования Privacy Gateway
+# Примеры использования Allonym
 
 [English](README.md) | [Русский](README.ru.md)
 
 Translation of: README.md  
-Reviewed against commit: cd7d884e040bb8ac215a0d6144141ae0cc66f72a
+Reviewed against commit: babdff181630867101e4e7e6707f64c8587fb1c2
 Translation status: current
 
 Раздел содержит воспроизводимые примеры публичного library API. Все
@@ -18,7 +18,7 @@ Translation status: current
 <!-- pgw-section: provider-boundary -->
 ## Требования безопасности
 
-- Только публичный API `privacy_gateway`; внутренние модули не вызываются.
+- Только публичный API `allonym`; внутренние модули не вызываются.
 - Только синтетические значения: `user@example.com`, `192.0.2.10`,
   `2001:db8::1`, `+7 900 000-00-00`, `https://example.com/status`, а также
   словарные значения из `config.example/entities.yaml`
@@ -35,7 +35,7 @@ Translation status: current
 
 ```bash
 pip install -e ".[dev]"
-pgw key create
+allonym key create
 ```
 
 Активный ключ хранится в системном keyring. Без него пример завершится
@@ -280,16 +280,16 @@ Exit/result contract:
 
 ```bash
 pip install -e ".[dev]"
-pgw key status
+allonym key status
 ```
 
 Сценарий выполняется реальными командами:
 
 ```bash
-pgw prepare --signing-profile ./signing-profile request.txt --out ./work
-pgw key rotate
-pgw restore --signing-profile ./signing-profile reply.txt --route ./work/route.json
-pgw key rotate
+allonym prepare --signing-profile ./signing-profile request.txt --out ./work
+allonym key rotate
+allonym restore --signing-profile ./signing-profile reply.txt --route ./work/route.json
+allonym key rotate
 ```
 
 Exit/result contract:
@@ -318,7 +318,7 @@ failure не описываются как rollback. Подробности — 
 
 Автоматическая проверка документа:
 `tests/test_documentation_contracts.py`. Тесты сверяют документ с
-фактическим набором подкоманд `pgw key`, требуют явного окна
+фактическим набором подкоманд `allonym key`, требуют явного окна
 `[active, retired]` со ссылками на ADR-23 и ADR-46 и запрещают обещание
 отсутствующих команд управления ключом.
 
@@ -333,14 +333,14 @@ failure не описываются как rollback. Подробности — 
 
 ```bash
 pip install -e ".[dev]"
-pgw key status
+allonym key status
 ```
 
 Сценарий выполняется реальными командами:
 
 ```bash
-pgw prepare --signing-profile ./signing-profile ./pgw_demo/request.txt --out ./pgw_demo/work
-pgw restore --signing-profile ./signing-profile ./pgw_demo/reply.txt \
+allonym prepare --signing-profile ./signing-profile ./pgw_demo/request.txt --out ./pgw_demo/work
+allonym restore --signing-profile ./signing-profile ./pgw_demo/reply.txt \
   --route ./pgw_demo/work/route.json \
   --out ./pgw_demo/restored.txt
 rm -rf ./pgw_demo

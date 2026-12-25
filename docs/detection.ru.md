@@ -3,7 +3,7 @@
 [English](detection.md) | [Русский](detection.ru.md)
 
 Translation of: detection.md  
-Reviewed against commit: cd7d884e040bb8ac215a0d6144141ae0cc66f72a
+Reviewed against commit: babdff181630867101e4e7e6707f64c8587fb1c2
 Translation status: current
 
 <!-- pgw-section: security-boundary -->
@@ -16,7 +16,7 @@ Translation status: current
 **Что относится к обнаружению:**
 - Чтение `.txt`-файлов и stdin с контролем кодировки и размера.
 - Regex-детекторы и словарные сущности из YAML-конфига.
-- CLI-команда `pgw detect` с человекочитаемым выводом; operational JSON mode is not supported.
+- CLI-команда `allonym detect` с человекочитаемым выводом; operational JSON mode is not supported.
 - Unit-тесты на синтетических данных.
 - Поддержка Windows и Linux (в т.ч. Linux Mint).
 
@@ -167,4 +167,4 @@ CI запускается на `ubuntu-latest` и `windows-latest`.
 
 ## Важное ограничение
 
-> Результаты команды `pgw detect` **не создают статус `READY`** и **не являются юридической гарантией безопасности** данных. Команда предназначена исключительно для технической диагностики в процессе разработки.
+> Результаты команды `allonym detect` **не создают статус `READY`** и **не являются юридической гарантией безопасности** данных. Команда предназначена исключительно для технической диагностики в процессе разработки.

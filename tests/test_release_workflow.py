@@ -11,6 +11,7 @@ from typing import Any, cast
 
 import pytest
 import yaml
+from tools.verify_package_build import BUILD_DIR_PREFIX
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -36,6 +37,16 @@ def test_only_explicit_dispatch_can_request_publish() -> None:
     assert "needs.verify.outputs.publish_ready == 'true'" in publish["if"]
     assert "||" not in publish["if"]
     assert publish["environment"]["name"] == "pypi"
+    assert publish["environment"]["url"] == "https://pypi.org/project/allonym/"
+    assert data["concurrency"]["group"] == "privacy-gateway-pypi"
+
+
+def test_build_artifact_path_matches_allonym_verifier() -> None:
+    steps = workflow()["jobs"]["build"]["steps"]
+    upload = next(step for step in steps if step.get("id") == "upload")
+    assert upload["with"]["path"] == (
+        "${{ runner.temp }}/release-build/" + BUILD_DIR_PREFIX + "-normal/dist/*"
+    )
 
 
 def test_only_publisher_has_oidc_and_no_package_execution() -> None:

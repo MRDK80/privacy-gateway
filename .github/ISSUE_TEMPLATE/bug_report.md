@@ -20,7 +20,7 @@ Describe actual versus expected behavior without sensitive values.
 ## Synthetic reproduction
 
 Provide the smallest synthetic example, commands and exit codes. Do not use real
-personal or corporate data. Current syntax is available through `pgw --describe`;
+personal or corporate data. Current syntax is available through `allonym --describe`;
 do not assume a `--version` flag exists.
 
 ## Environment
@@ -31,7 +31,7 @@ do not assume a `--version` flag exists.
 - Optional closed `doctor` status report, without attached config/environment:
 
 Ordinary Python imports may create bytecode caches; use the selected environment's
-`python -B -m privacy_gateway doctor` to exclude those import-cache writes. This
+`python -B -m allonym doctor` to exclude those import-cache writes. This
 is not a promise of zero OS/process writes or a request to access keys.
 
 ## Context

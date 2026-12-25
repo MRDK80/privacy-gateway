@@ -78,7 +78,7 @@ def isolated_environment(root: Path) -> dict[str, str]:
         directory.mkdir(parents=True, exist_ok=True)
         env[key] = str(directory)
     env.update(
-        PGW_PYTHON=sys.executable,
+        ALLONYM_PYTHON=sys.executable,
         PIP_CONFIG_FILE=os.devnull,
         PIP_DISABLE_PIP_VERSION_CHECK="1",
         PIP_NO_INPUT="1",

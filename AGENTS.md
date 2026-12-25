@@ -6,7 +6,7 @@
 
 ## Назначение и trust boundary
 
-- Privacy Gateway — local-first инструмент для обнаружения и псевдонимизации
+- Allonym — local-first инструмент для обнаружения и псевдонимизации
   PII и секретов до передачи текста внешней LLM.
 - Восстановление ответа выполняется локально по зашифрованному манифесту и
   ключу из системного keyring.
@@ -28,8 +28,8 @@
 - Публичный Library API определён в
   [`docs/LIBRARY_API.md`](docs/LIBRARY_API.md). Остальные модули пакета
   являются internal implementation details.
-- Единственный источник актуального CLI-синтаксиса — `pgw --describe`;
-  не копируй каталог команд и параметров в документацию.
+- CLI-синтаксис: `allonym --describe` (`pgw --describe` — алиас, кроме
+  `program`); не копируй каталог команд и параметров в документацию.
 - JSON-контракт и CLI-интроспекция определены в
   [ADR-150](docs/ADR-150-cli-json-contract.md) и
   [ADR-151](docs/ADR-151-cli-introspection.md).

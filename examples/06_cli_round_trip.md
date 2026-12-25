@@ -4,7 +4,7 @@
 
 Prepare a request, simulate the external response locally, restore values and
 clean artifacts. Only implemented commands/flags are used. This is not a script:
-`pgw key create` changes the current account's system keyring. Automated tests in
+`allonym key create` changes the current account's system keyring. Automated tests in
 `tests/test_examples_cli_round_trip.py` use an isolated keystore instead.
 
 Provision the local `./signing-profile` once as described in the [quickstart](../README.md).
@@ -20,21 +20,21 @@ printed. Work files live in a dedicated directory removed during cleanup.
 
 Start with a clean CLI installation from the [installation guide](../docs/INSTALLATION.md)
 and a separate checkout containing this example. Use the installed executable
-calculated there (`Pgw` in Bash or PowerShell); `pgw` below denotes that
-executable. If it is not on `PATH`, replace `pgw` below with `"$Pgw"` in Bash
-or `& $Pgw` in PowerShell. The guide's library venv is a separate environment. Manual key
+calculated there (`Allonym` in Bash or PowerShell); `allonym` below denotes that
+executable. If it is not on `PATH`, replace `allonym` below with `"$Allonym"` in Bash
+or `& $Allonym` in PowerShell. The guide's library venv is a separate environment. Manual key
 commands below touch your system keyring; the automated test uses an isolated
 keystore instead.
 
 ```bash
-pgw key status
+allonym key status
 ```
 
-Missing-key status returns 3 and stderr `Key not found. Run 'pgw key create'.`.
+Missing-key status returns 3 and stderr `Key not found. Run 'allonym key create'.`.
 CLI messages use the approved English-by-default contract (ADR-122).
 
 ```bash
-pgw key create
+allonym key create
 ```
 
 Success returns 0 and stdout `Key created successfully.`. Repeated create without
@@ -69,7 +69,7 @@ not real input or a claim that arbitrary telephone numbers are reserved.
 ## Step 2: prepare
 
 ```bash
-pgw prepare --signing-profile ./signing-profile ./pgw_demo/request.txt --out ./pgw_demo/work
+allonym prepare --signing-profile ./signing-profile ./pgw_demo/request.txt --out ./pgw_demo/work
 ```
 
 Exit 0, one stdout line:
@@ -88,7 +88,7 @@ Repeated prepare to the same directory without `--overwrite` returns 3 with
 If prepare returns `PENDING` (exit 2), or `BLOCKED` (exit 3), do not send anything:
 neither result creates a usable artifact set. `PENDING` asks for a local human
 decision; there is no CLI approval flag. Read the reason printed by prepare
-and inspect the input locally. `pgw detect` can provide separate, limited
+and inspect the input locally. `allonym detect` can provide separate, limited
 metadata, but it does not reproduce the validator's findings. Stop, or correct
 the source/policy through the normal trusted workflow and run prepare again
 into a fresh output directory.
@@ -99,7 +99,7 @@ trusted editor. For this synthetic fixture, check that the example email,
 documentation IP address and test telephone are replaced by tokens. Check the
 remaining words and combinations of fields for sensitive context that the
 detector may not recognize. If anything remains or you are unsure, do not send
-the file; revise the input and prepare a fresh artifact set. `pgw detect` is a
+the file; revise the input and prepare a fresh artifact set. `allonym detect` is a
 diagnostic summary, not a substitute for this review. Never send `route.json`,
 `route.json.sig`, `manifest.json`, the signing profile or restored output.
 
@@ -123,7 +123,7 @@ Add-Content -Encoding utf8 .\pgw_demo\reply.txt "`nСтатус: заявка п
 ## Step 4: restore
 
 ```bash
-pgw restore --signing-profile ./signing-profile ./pgw_demo/reply.txt \
+allonym restore --signing-profile ./signing-profile ./pgw_demo/reply.txt \
   --route ./pgw_demo/work/route.json \
   --out ./pgw_demo/restored.txt
 ```
@@ -142,7 +142,7 @@ Strict mode is the default. A token absent from the manifest rejects the respons
 ```bash
 cp ./pgw_demo/work/prompt.txt ./pgw_demo/bad_reply.txt
 printf '\nСвяжитесь с [EMAIL_99].\n' >> ./pgw_demo/bad_reply.txt
-pgw restore --signing-profile ./signing-profile ./pgw_demo/bad_reply.txt \
+allonym restore --signing-profile ./signing-profile ./pgw_demo/bad_reply.txt \
   --route ./pgw_demo/work/route.json \
   --out ./pgw_demo/bad_restored.txt
 ```
@@ -169,7 +169,7 @@ Bash:
 mv ./pgw_demo/work ./pgw_demo/moved-work
 (
   cd ./pgw_demo
-  pgw restore --signing-profile ../signing-profile reply.txt \
+  allonym restore --signing-profile ../signing-profile reply.txt \
     --route moved-work/route.json --out restored_after_move.txt
 )
 ```
@@ -180,7 +180,7 @@ PowerShell:
 Move-Item .\pgw_demo\work .\pgw_demo\moved-work
 Push-Location .\pgw_demo
 try {
-    pgw restore --signing-profile ..\signing-profile .\reply.txt `
+    allonym restore --signing-profile ..\signing-profile .\reply.txt `
       --route .\moved-work\route.json --out .\restored_after_move.txt
     if ($LASTEXITCODE -ne 0) { throw 'restore after move failed' }
 } finally {
@@ -235,9 +235,9 @@ keystore through isolated `PYTHONPATH` without real keyring or the user's home.
 ## JSON automation
 
 ```bash
-pgw --json prepare --signing-profile ./signing-profile ./pgw_demo/request.txt --out ./pgw_demo/work
-pgw --json key status
-pgw --json restore --signing-profile ./signing-profile ./pgw_demo/response.txt \
+allonym --json prepare --signing-profile ./signing-profile ./pgw_demo/request.txt --out ./pgw_demo/work
+allonym --json key status
+allonym --json restore --signing-profile ./signing-profile ./pgw_demo/response.txt \
   --route ./pgw_demo/work/route.json \
   --out ./pgw_demo/restored.txt
 ```
@@ -254,7 +254,7 @@ Do not export route, manifest or restored output. See
 Before any operational call, obtain the actual contract without help parsing:
 
 ```bash
-pgw --describe
+allonym --describe
 ```
 
 One JSON object describes commands, required parameters, machine types, choices,
@@ -262,7 +262,7 @@ formats, side effects, exit codes and machine codes. For example, select command
 supporting JSON before running them:
 
 ```bash
-pgw --describe > ./pgw_demo/catalog.json
+allonym --describe > ./pgw_demo/catalog.json
 python - <<'PY'
 import json
 
@@ -277,7 +277,7 @@ PY
 ```
 
 Run the file-producing catalog example before Step 6 removes `pgw_demo` (or create
-the directory again). The bare `pgw --describe` itself reads no request/route/
+the directory again). The bare `allonym --describe` itself reads no request/route/
 manifest, accesses no keyring and creates no files; shell redirection creates the
 shown file. It may run before key creation. The catalog excludes key material,
 source values, absolute local paths and environment values; the same code version

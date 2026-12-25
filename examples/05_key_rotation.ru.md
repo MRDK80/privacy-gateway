@@ -4,7 +4,7 @@
 [English](05_key_rotation.md) | [Русский](05_key_rotation.ru.md)
 
 Translation of: 05_key_rotation.md  
-Reviewed against commit: 159575a761b7ad44c727cd076a8b3f1d9a4a5f70
+Reviewed against commit: babdff181630867101e4e7e6707f64c8587fb1c2
 Translation status: current
 
 Пример без исполняемого скрипта. Ротация изменяет
@@ -16,8 +16,8 @@ Translation status: current
 
 ## Почему здесь нет скрипта
 
-- Управление ключами доступно только через CLI: `pgw key create`,
-  `pgw key status`, `pgw key rotate`. Модуль `privacy_gateway.keystore`
+- Управление ключами доступно только через CLI: `allonym key create`,
+  `allonym key status`, `allonym key rotate`. Модуль `allonym.keystore`
   в `__all__` пакета не входит и публичным library API не является
   (`docs/LIBRARY_API.md`).
 - Команды удаления ключа в CLI нет: поддерживаются только `create`,
@@ -51,17 +51,17 @@ backend в `tests/test_key_rotation.py` и `tests/test_key_retention_policy.py`;
 
 ```bash
 pip install -e ".[dev]"
-pgw key status
+allonym key status
 ```
 
-`pgw key status` завершается кодом `0`, если активный ключ есть, и кодом
+`allonym key status` завершается кодом `0`, если активный ключ есть, и кодом
 `3`, если ключа нет. При отсутствии ключа создайте его:
 
 ```bash
-pgw key create
+allonym key create
 ```
 
-Повторный `pgw key create` при существующем ключе завершается кодом `3` и
+Повторный `allonym key create` при существующем ключе завершается кодом `3` и
 не перезаписывает ключ. Флаг `--force` перезаписывает активный ключ и
 удаляет retired-ключ — это не ротация, а сброс: манифесты предыдущих
 поколений становятся нечитаемыми.
@@ -71,19 +71,19 @@ pgw key create
 Подготовка запроса при ключе K0:
 
 ```bash
-pgw prepare --signing-profile ./signing-profile request.txt --out ./work
+allonym prepare --signing-profile ./signing-profile request.txt --out ./work
 ```
 
 Ротация до K1:
 
 ```bash
-pgw key rotate
+allonym key rotate
 ```
 
 Восстановление запроса, подготовленного при K0:
 
 ```bash
-pgw restore --signing-profile ./signing-profile reply.txt --route ./work/route.json
+allonym restore --signing-profile ./signing-profile reply.txt --route ./work/route.json
 ```
 
 Восстановление проходит без ручного перешифрования: `restore` перебирает
@@ -93,10 +93,10 @@ pgw restore --signing-profile ./signing-profile reply.txt --route ./work/route.j
 Вторая ротация до K2:
 
 ```bash
-pgw key rotate
+allonym key rotate
 ```
 
-Повторный `pgw restore` для того же `route.json` теперь завершается
+Повторный `allonym restore` для того же `route.json` теперь завершается
 кодом `3`: ни один доступный ключ не подходит для манифеста поколения K0.
 Ключевой материал в сообщении не раскрывается.
 

@@ -5,10 +5,10 @@
 Python 3.11 and 3.12 are supported on Linux and Windows. Check the selected
 interpreter; `requires-python >=3.11` does not expand the tested matrix.
 These commands install a specific source commit, not an editable checkout.
-Git must be available to the installer. A Privacy Gateway PyPI release has not
+Git must be available to the installer. An Allonym PyPI release has not
 been confirmed: do not substitute an arbitrary same-named index package.
 Only after separately verified publication may the source specification be
-replaced by `privacy-gateway==VERSION` from trusted release evidence.
+replaced by `allonym==VERSION` from trusted release evidence.
 
 Choose pipx for the CLI: its environment does not expose the library to your
 Python project. For the library, use a separate venv and pip. Installation needs
@@ -28,36 +28,38 @@ replace the bootstrap venv. See the [official pipx guide](https://pipx.pypa.io/s
 
 ### Linux (bash)
 
-Start in an empty directory. `PGW_PYTHON` selects an installed 3.11 interpreter
+Start in an empty directory. `ALLONYM_PYTHON` selects an installed 3.11 interpreter
 instead of the default 3.12.
 
 <!-- pgw-install-smoke: cli-linux -->
 ```bash
 set -e
-Python="${PGW_PYTHON:-python3.12}"
-Source="git+https://github.com/MRDK80/privacy-gateway.git@21509e10055c36931fd51d71cbaeafdd3e73570a"
+Python="${ALLONYM_PYTHON:-python3.12}"
+Source="git+https://github.com/MRDK80/privacy-gateway.git@55fa6354b7e263e3ce89607e06e7a44c04cdc2bd"
 "$Python" -m venv .pipx-tools
 PipxPython="$PWD/.pipx-tools/bin/python"
 "$PipxPython" -m pip install pipx
 "$PipxPython" -m pipx install --python "$Python" "$Source"
 PipxBin="$("$PipxPython" -m pipx environment --value PIPX_BIN_DIR)"
+Allonym="$PipxBin/allonym"
 Pgw="$PipxBin/pgw"
 "$PipxPython" -m pipx list --short
-"$Pgw" --help
+"$Allonym" --help
+"$Allonym" --describe
 "$Pgw" --describe
-"$Pgw" doctor
+"$Allonym" doctor
 ```
 
 ### Windows PowerShell
 
-Check `python --version` or set `$env:PGW_PYTHON` to an installed 3.11/3.12
+Check `python --version` or set `$env:ALLONYM_PYTHON` to an installed 3.11/3.12
 interpreter. Activation and ExecutionPolicy changes are unnecessary.
 
 <!-- pgw-install-smoke: cli-windows -->
 ```powershell
 $ErrorActionPreference = 'Stop'
-$Python = if ($env:PGW_PYTHON) { $env:PGW_PYTHON } else { 'python' }
-$Source = 'git+https://github.com/MRDK80/privacy-gateway.git@21509e10055c36931fd51d71cbaeafdd3e73570a'
+$Python = if ($env:ALLONYM_PYTHON) { $env:ALLONYM_PYTHON } else { 'python' }
+$Source = 'git+https://github.com/MRDK80/privacy-gateway.git@55fa6354b7e263e3ce89607e06e7a44c04cdc2bd'
 & $Python -m venv .pipx-tools
 if ($LASTEXITCODE -ne 0) { throw 'venv failed' }
 $PipxPython = Join-Path $PWD '.pipx-tools\Scripts\python.exe'
@@ -67,14 +69,17 @@ if ($LASTEXITCODE -ne 0) { throw 'pipx bootstrap failed' }
 if ($LASTEXITCODE -ne 0) { throw 'pipx install failed' }
 $PipxBin = & $PipxPython -m pipx environment --value PIPX_BIN_DIR
 if ($LASTEXITCODE -ne 0) { throw 'pipx path failed' }
+$Allonym = Join-Path $PipxBin 'allonym.exe'
 $Pgw = Join-Path $PipxBin 'pgw.exe'
 & $PipxPython -m pipx list --short
 if ($LASTEXITCODE -ne 0) { throw 'pipx list failed' }
-& $Pgw --help
+& $Allonym --help
 if ($LASTEXITCODE -ne 0) { throw 'help failed' }
-& $Pgw --describe
+& $Allonym --describe
 if ($LASTEXITCODE -ne 0) { throw 'describe failed' }
-& $Pgw doctor
+& $Pgw --describe
+if ($LASTEXITCODE -ne 0) { throw 'compatibility describe failed' }
+& $Allonym doctor
 if ($LASTEXITCODE -ne 0) { throw 'doctor failed' }
 ```
 
@@ -82,22 +87,22 @@ if ($LASTEXITCODE -ne 0) { throw 'doctor failed' }
 ## Library with venv and pip
 
 Start in a separate empty project directory. Read the version from distribution
-metadata: `pgw` has no standalone `--version` flag.
+metadata: neither `allonym` nor `pgw` has a standalone `--version` flag.
 
 ### Linux (bash)
 
 <!-- pgw-install-smoke: library-linux -->
 ```bash
 set -e
-Python="${PGW_PYTHON:-python3.12}"
-Source="git+https://github.com/MRDK80/privacy-gateway.git@21509e10055c36931fd51d71cbaeafdd3e73570a"
+Python="${ALLONYM_PYTHON:-python3.12}"
+Source="git+https://github.com/MRDK80/privacy-gateway.git@55fa6354b7e263e3ce89607e06e7a44c04cdc2bd"
 "$Python" -m venv .venv
 VenvPython="$PWD/.venv/bin/python"
 "$VenvPython" -m pip install "$Source"
-"$VenvPython" -c 'from importlib.metadata import version; from privacy_gateway import PrivacyGateway; print(version("privacy-gateway"))'
-"$VenvPython" -m privacy_gateway --help
-"$VenvPython" -m privacy_gateway --describe
-"$VenvPython" -B -m privacy_gateway doctor
+"$VenvPython" -c 'from importlib.metadata import version; from allonym import PrivacyGateway; print(version("allonym"))'
+"$VenvPython" -m allonym --help
+"$VenvPython" -m allonym --describe
+"$VenvPython" -B -m allonym doctor
 ```
 
 ### Windows PowerShell
@@ -105,20 +110,20 @@ VenvPython="$PWD/.venv/bin/python"
 <!-- pgw-install-smoke: library-windows -->
 ```powershell
 $ErrorActionPreference = 'Stop'
-$Python = if ($env:PGW_PYTHON) { $env:PGW_PYTHON } else { 'python' }
-$Source = 'git+https://github.com/MRDK80/privacy-gateway.git@21509e10055c36931fd51d71cbaeafdd3e73570a'
+$Python = if ($env:ALLONYM_PYTHON) { $env:ALLONYM_PYTHON } else { 'python' }
+$Source = 'git+https://github.com/MRDK80/privacy-gateway.git@55fa6354b7e263e3ce89607e06e7a44c04cdc2bd'
 & $Python -m venv .venv
 if ($LASTEXITCODE -ne 0) { throw 'venv failed' }
 $VenvPython = Join-Path $PWD '.venv\Scripts\python.exe'
 & $VenvPython -m pip install $Source
 if ($LASTEXITCODE -ne 0) { throw 'pip install failed' }
-& $VenvPython -c 'from importlib.metadata import version; from privacy_gateway import PrivacyGateway; print(version("privacy-gateway"))'
+& $VenvPython -c 'from importlib.metadata import version; from allonym import PrivacyGateway; print(version("allonym"))'
 if ($LASTEXITCODE -ne 0) { throw 'import failed' }
-& $VenvPython -m privacy_gateway --help
+& $VenvPython -m allonym --help
 if ($LASTEXITCODE -ne 0) { throw 'help failed' }
-& $VenvPython -m privacy_gateway --describe
+& $VenvPython -m allonym --describe
 if ($LASTEXITCODE -ne 0) { throw 'describe failed' }
-& $VenvPython -B -m privacy_gateway doctor
+& $VenvPython -B -m allonym doctor
 if ($LASTEXITCODE -ne 0) { throw 'doctor failed' }
 ```
 
@@ -135,7 +140,7 @@ Keep the owner-controlled signing profile, keyring key and local artifact pairs
 when changing the installed package. Record the verified source SHA, then check
 `--describe` and a synthetic restore with the same profile and key after the
 change. Package reinstall is not an archive migration or key backup; do not use
-`pgw key create --force` as an update step. See the
+`allonym key create --force` as an update step. See the
 [CLI journey](../examples/06_cli_round_trip.md) for local review and restore.
 
 ### pipx, Linux
@@ -143,20 +148,23 @@ change. Package reinstall is not an archive migration or key backup; do not use
 <!-- pgw-install-smoke: maintain-cli-linux -->
 ```bash
 set -e
-"$PipxPython" -m pipx reinstall privacy-gateway
+"$PipxPython" -m pipx reinstall allonym
+"$Allonym" --describe
 "$Pgw" --describe
-"$PipxPython" -m pipx uninstall privacy-gateway
+"$PipxPython" -m pipx uninstall allonym
 ```
 
 ### pipx, Windows PowerShell
 
 <!-- pgw-install-smoke: maintain-cli-windows -->
 ```powershell
-& $PipxPython -m pipx reinstall privacy-gateway
+& $PipxPython -m pipx reinstall allonym
 if ($LASTEXITCODE -ne 0) { throw 'pipx reinstall failed' }
-& $Pgw --describe
+& $Allonym --describe
 if ($LASTEXITCODE -ne 0) { throw 'describe after reinstall failed' }
-& $PipxPython -m pipx uninstall privacy-gateway
+& $Pgw --describe
+if ($LASTEXITCODE -ne 0) { throw 'compatibility describe after reinstall failed' }
+& $PipxPython -m pipx uninstall allonym
 if ($LASTEXITCODE -ne 0) { throw 'pipx uninstall failed' }
 ```
 
@@ -166,7 +174,7 @@ if ($LASTEXITCODE -ne 0) { throw 'pipx uninstall failed' }
 ```bash
 set -e
 "$VenvPython" -m pip install --upgrade "$Source"
-"$VenvPython" -m pip uninstall --yes privacy-gateway
+"$VenvPython" -m pip uninstall --yes allonym
 ```
 
 ### Library, Windows PowerShell
@@ -175,14 +183,15 @@ set -e
 ```powershell
 & $VenvPython -m pip install --upgrade $Source
 if ($LASTEXITCODE -ne 0) { throw 'pip upgrade failed' }
-& $VenvPython -m pip uninstall --yes privacy-gateway
+& $VenvPython -m pip uninstall --yes allonym
 if ($LASTEXITCODE -ne 0) { throw 'pip uninstall failed' }
 ```
 
 <!-- pgw-section: troubleshooting -->
 ## Verification and troubleshooting
 
-- `pgw --describe` is the current command/parameter source; this guide does not
+- `allonym --describe` is the primary command/parameter source; `pgw` is a
+  compatibility alias. This guide does not
   duplicate its catalog.
 - Doctor prints the closed report defined by [ADR-113](ADR-113-safe-doctor.md).
   A keyring WARNING need not mean installation failure: capability does not
@@ -192,7 +201,7 @@ if ($LASTEXITCODE -ne 0) { throw 'pip uninstall failed' }
 - Read-only covers diagnostic checks, configuration and keyring. Normal CPython
   imports may write bytecode caches. Use `-B` before `-m` to exclude those writes,
   as shown in the venv example; this is not a zero-process/OS-write guarantee.
-- If `pgw` is not found, use the calculated `Pgw` path, not a same-named executable
+- If `allonym` is not found, use the calculated `Allonym` path, not a same-named executable
   from another Python. For the library use `VenvPython`; pipx does not install the
   API into your application's environment.
 - For unsupported Python, install 3.11/3.12 and create a new environment rather
@@ -209,7 +218,7 @@ to install them. Keys are created only by your explicit action.
 <!-- pgw-section: evidence -->
 ## Evidence and offline smoke boundary
 
-The pinned SHA contains the accepted #113 implementation. Installation smoke
+The pinned SHA is the merged Allonym package candidate from #569. Installation smoke
 extracts the named blocks and executes native Bash/PowerShell in new isolated
 directories. Installer network access is allowed; doctor uses its accepted limited
 read-only capability check. Separate #112 artifact smoke tests the current

@@ -52,7 +52,7 @@ jobs:
         id: upload
         with:
           name: raw-release-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/release-build/pgw-build-normal/dist/*
+          path: ${{ runner.temp }}/release-build/allonym-build-normal/dist/*
           if-no-files-found: error
           retention-days: 14
           overwrite: false
@@ -125,7 +125,7 @@ jobs:
     timeout-minutes: 10
     environment:
       name: pypi
-      url: https://pypi.org/project/privacy-gateway/
+      url: https://pypi.org/project/allonym/
     permissions:
       contents: read
       id-token: write

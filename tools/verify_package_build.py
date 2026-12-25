@@ -37,6 +37,7 @@ from pathlib import Path, PurePosixPath
 
 DIST_NAME = "allonym"
 IMPORT_NAME = "allonym"
+BUILD_DIR_PREFIX = "allonym-build"
 INIT_RELPATH = Path("src") / IMPORT_NAME / "__init__.py"
 DEFAULT_BUILD_PIN = "1.6.0"
 EXPECTED_LICENSE_EXPRESSION = "MIT"
@@ -655,7 +656,7 @@ def main(argv: list[str] | None = None) -> int:
         raise BuildGateError(f"не найден {INIT_RELPATH}")
 
     mode = "boundary" if setuptools_pin else "normal"
-    temp_root = Path(temp_root_arg).resolve() / f"pgw-build-{mode}"
+    temp_root = Path(temp_root_arg).resolve() / f"{BUILD_DIR_PREFIX}-{mode}"
     if temp_root.exists():
         shutil.rmtree(temp_root)
     temp_root.mkdir(parents=True)

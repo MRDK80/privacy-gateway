@@ -25,7 +25,7 @@
 
 python examples/03_blocked_secret.py
 
-Требуется активный ключ в системном keyring: ``pgw key create``. Ключ
+Требуется активный ключ в системном keyring: ``allonym key create``. Ключ
 читается до детекции, поэтому без него пример завершится ``KeyStoreError``:
 это тоже ожидаемое fail-closed поведение.
 Путь к подготовленному профилю подписи задаёт PGW_EXAMPLE_SIGNING_PROFILE.
