@@ -78,7 +78,7 @@ def test_installer_environment_is_disposable(
         assert Path(env[name]).is_relative_to(tmp_path)
     assert env["PIP_CONFIG_FILE"] == os.devnull
     assert env["GIT_CONFIG_GLOBAL"] == os.devnull
-    assert env["PGW_PYTHON"] == sys.executable
+    assert env["ALLONYM_PYTHON"] == sys.executable
 
 
 @pytest.mark.parametrize("windows", [False, True])

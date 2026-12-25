@@ -8,10 +8,10 @@ Translation status: current
 
 Сквозной сценарий CLI: подготовка запроса, локальная имитация внешнего
 ответа, восстановление значений и очистка артефактов. Пример показывает
-только фактически существующие команды и флаги `pgw`.
+только фактически существующие команды и флаги `allonym`.
 
 Пример без исполняемого скрипта: сценарий состоит из вызовов CLI, а
-`pgw key create` изменяет системный keyring текущей учётной записи.
+`allonym key create` изменяет системный keyring текущей учётной записи.
 Автоматическая проверка сценария выполняется в
 `tests/test_examples_cli_round_trip.py` на изолированном keystore.
 
@@ -32,25 +32,25 @@ Translation status: current
 
 Начните с чистой установки CLI по [инструкции](../docs/INSTALLATION.ru.md)
 и отдельного checkout с этим примером. Используйте вычисленный там путь к
-установленному executable (`Pgw` в Bash или PowerShell); ниже он обозначен
-как `pgw`. Если его нет в `PATH`, замените `pgw` ниже на `"$Pgw"` в Bash
-или на `& $Pgw` в PowerShell. Окружение venv для библиотеки из инструкции существует отдельно.
+установленному executable (`Allonym` в Bash или PowerShell); ниже он обозначен
+как `allonym`. Если его нет в `PATH`, замените `allonym` ниже на `"$Allonym"` в Bash
+или на `& $Allonym` в PowerShell. Окружение venv для библиотеки из инструкции существует отдельно.
 Ручные команды с ключом ниже обращаются к системному keyring; автоматический
 тест вместо него использует изолированное хранилище.
 
 ```bash
-pgw key status
+allonym key status
 ```
 
-Если активного ключа нет, `pgw key status` завершается кодом `3` и печатает
-в stderr `Key not found. Run 'pgw key create'.`. Создание ключа:
+Если активного ключа нет, `allonym key status` завершается кодом `3` и печатает
+в stderr `Key not found. Run 'allonym key create'.`. Создание ключа:
 
 ```bash
-pgw key create
+allonym key create
 ```
 
 Успех даёт код `0` и stdout `Key created successfully.`. Повторный
-`pgw key create` без `--force` завершается кодом `3`: существующий ключ
+`allonym key create` без `--force` завершается кодом `3`: существующий ключ
 не перезаписывается молча.
 
 ## Шаг 1. Синтетический запрос
@@ -82,7 +82,7 @@ New-Item -ItemType Directory -Force -Path .\pgw_demo | Out-Null
 ## Шаг 2. Подготовка запроса
 
 ```bash
-pgw prepare --signing-profile ./signing-profile ./pgw_demo/request.txt --out ./pgw_demo/work
+allonym prepare --signing-profile ./signing-profile ./pgw_demo/request.txt --out ./pgw_demo/work
 ```
 
 Код `0`, stdout одной строкой:
@@ -98,14 +98,14 @@ OK: <prompt.txt> / <route.json> / <manifest.json>
 идентифицирующие данные детектор может пропустить: результат нельзя отправлять
 без проверки.
 
-Повторный `pgw prepare` в тот же каталог без `--overwrite` завершается
+Повторный `allonym prepare` в тот же каталог без `--overwrite` завершается
 кодом `3` и печатает в stderr строку с префиксом `BLOCKED:`; существующие
 артефакты не перезаписываются.
 
 Если prepare вернул `PENDING` (код 2) или `BLOCKED` (код 3), ничего не
 отправляйте: пригодный комплект артефактов не создаётся. `PENDING` требует
 локального решения человека; флага одобрения в CLI нет. Прочитайте причину,
-напечатанную prepare, и локально изучите вход. `pgw detect` даёт отдельные
+напечатанную prepare, и локально изучите вход. `allonym detect` даёт отдельные
 ограниченные метаданные, но не повторяет находки валидатора. Остановитесь
 либо исправьте исходный текст или политику штатным доверенным способом и
 повторите prepare
@@ -117,7 +117,7 @@ OK: <prompt.txt> / <route.json> / <manifest.json>
 токенами. Проверьте остальные слова и сочетания полей: они тоже могут
 раскрывать чувствительный контекст. Если что-то осталось или вы не уверены,
 не отправляйте файл; исправьте вход и подготовьте новый комплект артефактов.
-`pgw detect` даёт диагностическую сводку, но не заменяет просмотр.
+`allonym detect` даёт диагностическую сводку, но не заменяет просмотр.
 Никогда не отправляйте `route.json`, `route.json.sig`, `manifest.json`, профиль
 подписи или восстановленный результат.
 
@@ -144,7 +144,7 @@ Add-Content -Encoding utf8 .\pgw_demo\reply.txt "`nСтатус: заявка п
 ## Шаг 4. Восстановление
 
 ```bash
-pgw restore --signing-profile ./signing-profile ./pgw_demo/reply.txt \
+allonym restore --signing-profile ./signing-profile ./pgw_demo/reply.txt \
   --route ./pgw_demo/work/route.json \
   --out ./pgw_demo/restored.txt
 ```
@@ -172,7 +172,7 @@ Bash:
 ```bash
 cp ./pgw_demo/work/prompt.txt ./pgw_demo/bad_reply.txt
 printf '\nСвяжитесь с [EMAIL_99].\n' >> ./pgw_demo/bad_reply.txt
-pgw restore --signing-profile ./signing-profile ./pgw_demo/bad_reply.txt \
+allonym restore --signing-profile ./signing-profile ./pgw_demo/bad_reply.txt \
   --route ./pgw_demo/work/route.json \
   --out ./pgw_demo/bad_restored.txt
 ```
@@ -203,7 +203,7 @@ Bash:
 mv ./pgw_demo/work ./pgw_demo/moved-work
 (
   cd ./pgw_demo
-  pgw restore --signing-profile ../signing-profile reply.txt \
+  allonym restore --signing-profile ../signing-profile reply.txt \
     --route moved-work/route.json --out restored_after_move.txt
 )
 ```
@@ -214,7 +214,7 @@ PowerShell:
 Move-Item .\pgw_demo\work .\pgw_demo\moved-work
 Push-Location .\pgw_demo
 try {
-    pgw restore --signing-profile ..\signing-profile .\reply.txt `
+    allonym restore --signing-profile ..\signing-profile .\reply.txt `
       --route .\moved-work\route.json --out .\restored_after_move.txt
     if ($LASTEXITCODE -ne 0) { throw 'restore after move failed' }
 } finally {
@@ -243,21 +243,21 @@ Remove-Item -Recurse -Force .\pgw_demo
 
 Удаляется весь рабочий каталог, включая `manifest.json`. Ключ в keyring
 командой очистки не затрагивается: CLI-команды удаления ключа не
-существует. Управление ключом ограничено `pgw key create`,
-`pgw key status` и `pgw key rotate`.
+существует. Управление ключом ограничено `allonym key create`,
+`allonym key status` и `allonym key rotate`.
 
 ## Exit/result contract
 
 | Шаг | Команда | Код | Наблюдаемый результат |
 | --- | --- | --- | --- |
-| Проверка ключа | `pgw key status` | `0` | stdout: ключ присутствует |
-| Проверка ключа | `pgw key status` | `3` | stderr: ключ не найден |
-| Создание ключа | `pgw key create` | `0` | stdout: ключ создан |
-| Создание ключа | `pgw key create` повторно | `3` | stderr: ключ уже существует |
-| Подготовка | `pgw prepare` | `0` | stdout: `OK: ... / ... / ...`, четыре артефакта |
-| Подготовка с решением PENDING | `pgw prepare` | `2` | stderr: `PENDING:`, пригодных артефактов нет; локальная проверка и остановка либо повтор после исправления |
-| Подготовка | `pgw prepare` без `--overwrite` | `3` | stderr: префикс `BLOCKED:` |
-| Восстановление | `pgw restore --out` | `0` | stdout: `OK: <путь>`, отчёт в stderr |
+| Проверка ключа | `allonym key status` | `0` | stdout: ключ присутствует |
+| Проверка ключа | `allonym key status` | `3` | stderr: ключ не найден |
+| Создание ключа | `allonym key create` | `0` | stdout: ключ создан |
+| Создание ключа | `allonym key create` повторно | `3` | stderr: ключ уже существует |
+| Подготовка | `allonym prepare` | `0` | stdout: `OK: ... / ... / ...`, четыре артефакта |
+| Подготовка с решением PENDING | `allonym prepare` | `2` | stderr: `PENDING:`, пригодных артефактов нет; локальная проверка и остановка либо повтор после исправления |
+| Подготовка | `allonym prepare` без `--overwrite` | `3` | stderr: префикс `BLOCKED:` |
+| Восстановление | `allonym restore --out` | `0` | stdout: `OK: <путь>`, отчёт в stderr |
 | Восстановление | неизвестный токен, строгий режим | `5` | stderr: строгий отказ, файла нет |
 | Любая команда | ключ недоступен | `4` | stderr: ошибка keystore |
 
@@ -283,16 +283,16 @@ Remove-Item -Recurse -Force .\pgw_demo
 Перед необязательным JSON-сценарием ниже сохраните нужный ответ в
 `response.txt`: предыдущий основной сценарий использовал `reply.txt`.
 Пример с перенаправлением каталога в файл выполняйте до шага очистки
-`pgw_demo` либо заново создайте этот каталог; сам `pgw --describe` файлов
+`pgw_demo` либо заново создайте этот каталог; сам `allonym --describe` файлов
 не создаёт, файл создаёт shell redirect.
 
 <!-- pgw-section: json-mode -->
 ## Автоматизация через JSON
 
 ```bash
-pgw --json prepare --signing-profile ./signing-profile ./pgw_demo/request.txt --out ./pgw_demo/work
-pgw --json key status
-pgw --json restore --signing-profile ./signing-profile ./pgw_demo/response.txt \
+allonym --json prepare --signing-profile ./signing-profile ./pgw_demo/request.txt --out ./pgw_demo/work
+allonym --json key status
+allonym --json restore --signing-profile ./signing-profile ./pgw_demo/response.txt \
   --route ./pgw_demo/work/route.json \
   --out ./pgw_demo/restored.txt
 ```
@@ -309,7 +309,7 @@ pgw --json restore --signing-profile ./signing-profile ./pgw_demo/response.txt \
 без парсинга help:
 
 ```bash
-pgw --describe
+allonym --describe
 ```
 
 Вывод — один JSON object: команды, параметры с признаком обязательности,
@@ -320,7 +320,7 @@ codes и machine error codes.
 JSON-режим, до запуска операционного вызова:
 
 ```bash
-pgw --describe > ./pgw_demo/catalog.json
+allonym --describe > ./pgw_demo/catalog.json
 python - <<'PY'
 import json
 
@@ -334,9 +334,9 @@ for command in catalog["commands"]:
 PY
 ```
 
-`pgw --describe` не читает `request.txt`, `route.json` и `manifest.json`, не
+`allonym --describe` не читает `request.txt`, `route.json` и `manifest.json`, не
 обращается к keyring и не создаёт файлов, поэтому его можно выполнять до
-`pgw key create`. Каталог не содержит ключевого материала, исходных значений,
+`allonym key create`. Каталог не содержит ключевого материала, исходных значений,
 локальных абсолютных путей и значений окружения. Повторный вызов на той же
 версии кода даёт побайтово одинаковый результат.
 

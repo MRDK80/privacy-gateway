@@ -1,4 +1,4 @@
-# Privacy Gateway
+# Allonym
 
 [English](https://github.com/MRDK80/privacy-gateway/blob/main/README.md) | [Русский](https://github.com/MRDK80/privacy-gateway/blob/main/README.ru.md)
 
@@ -26,7 +26,7 @@ explains the migration scope. A link does not imply that its target is translate
 <!-- pgw-section: protection-boundary -->
 ## Protection boundary
 
-Privacy Gateway performs pseudonymization, not guaranteed anonymization.
+Allonym performs pseudonymization, not guaranteed anonymization.
 
 What it provides:
 
@@ -68,9 +68,9 @@ The encryption key is stored in the system keyring. Headless environments need
 an active keyring session (`dbus-run-session` and `gnome-keyring-daemon`);
 see the [security guide](https://github.com/MRDK80/privacy-gateway/blob/main/docs/SECURITY.md).
 
-The `keyring` library selects the backend. Privacy Gateway calls
+The `keyring` library selects the backend. Allonym calls
 `keyring.get_keyring()` and checks the selected class against an allowlist of
-system backends before accessing keys. Privacy Gateway does not support a
+system backends before accessing keys. Allonym does not support a
 `PGW_KEYRING_BACKEND` override.
 
 <!-- pgw-section: installation -->
@@ -81,12 +81,12 @@ publication, install the verified source commit rather than a same-named package
 from an index. If pipx is already installed, on Linux with `python3.12` available:
 
 ```bash
-pipx install --python python3.12 "git+https://github.com/MRDK80/privacy-gateway.git@21509e10055c36931fd51d71cbaeafdd3e73570a"
-pgw --help
-pgw doctor
+pipx install --python python3.12 "git+https://github.com/MRDK80/privacy-gateway.git@55fa6354b7e263e3ce89607e06e7a44c04cdc2bd"
+allonym --help
+allonym doctor
 ```
 
-If `pgw` is not on PATH, use the executable path shown by pipx. The
+If `allonym` is not on PATH, use the executable path shown by pipx. The
 [installation guide](https://github.com/MRDK80/privacy-gateway/blob/main/docs/INSTALLATION.md) provides separate Linux and Windows
 PowerShell commands without shell-profile changes, pipx bootstrap, library
 installation through venv/pip, updates, uninstalling and safe diagnostics.
@@ -100,7 +100,7 @@ There are no product NER, proxy or provider extras.
 The example below needs a separate repository checkout containing `examples`;
 pipx and wheel installations do not install repository examples. Use the
 [installation guide](https://github.com/MRDK80/privacy-gateway/blob/main/docs/INSTALLATION.md) to choose CLI and library environments.
-Run the key command with the installed `pgw`, and the Python example with the
+Run the key command with the installed `allonym`, and the Python example with the
 interpreter of a venv containing the library.
 
 Choose a stable owner-controlled directory outside the artifact workspace for the
@@ -110,7 +110,7 @@ operator snippet uses the signing module shipped with this version:
 
 ```python
 from pathlib import Path
-from privacy_gateway.signing_keys import SigningKeys
+from allonym.signing_keys import SigningKeys
 
 profile = Path("signing-profile")
 profile.mkdir(mode=0o700)
@@ -123,11 +123,11 @@ For an older archive of known provenance, select `--legacy-unsigned` on that
 restore invocation. This mode accepts only route versions 1.0–1.2.
 
 ```bash
-pgw key create
+allonym key create
 python examples/01_quickstart.py
 ```
 
-`pgw key create` creates the active key in the system keyring. Without a key,
+`allonym key create` creates the active key in the system keyring. Without a key,
 the example fails with a key-store error: this is expected fail-closed behavior.
 The example runs `prepare` → a local deterministic response → `restore` →
 `discard`, uses only synthetic data and makes no network requests.
@@ -145,17 +145,19 @@ workspace_clean=True
 
 ## CLI
 
-Use `pgw --describe` as the source of current command and parameter syntax;
-`pgw --help` and individual command help provide interactive guidance.
-The key-management operations are `create`, `status` and `rotate` under `pgw key`.
+Use `allonym --describe` as the source of current command and parameter syntax;
+`allonym --help` and individual command help provide interactive guidance.
+The key-management operations are `create`, `status` and `rotate` under `allonym key`.
+The `pgw` command remains a compatibility alias for at least the first three
+published Allonym releases; removal requires a separate decision.
 
 A minimal end-to-end flow:
 
 ```bash
-pgw prepare --signing-profile ./signing-profile input.txt --out ./pgw_out
+allonym prepare --signing-profile ./signing-profile input.txt --out ./pgw_out
 # Send only ./pgw_out/prompt.txt to the external model.
 # Save the response as llm_reply.txt.
-pgw restore --signing-profile ./signing-profile llm_reply.txt --route ./pgw_out/route.json --out restored.txt
+allonym restore --signing-profile ./signing-profile llm_reply.txt --route ./pgw_out/route.json --out restored.txt
 ```
 
 After a successful prepare, inspect `prompt.txt` locally before any handoff:
@@ -175,7 +177,7 @@ See the [CLI round-trip example](https://github.com/MRDK80/privacy-gateway/blob/
 flags, exit codes and Bash/PowerShell differences, the
 [key-rotation example](https://github.com/MRDK80/privacy-gateway/blob/main/examples/05_key_rotation.md), and the
 [architecture guide](https://github.com/MRDK80/privacy-gateway/blob/main/docs/ARCHITECTURE.md) for exit codes, restoration modes
-and token classification. `pgw detect` reports detection metadata without
+and token classification. `allonym detect` reports detection metadata without
 original values; it is not permission to send source text.
 
 <!-- pgw-section: library -->
@@ -186,7 +188,7 @@ and `external_processor` are supplied by the application:
 
 ```python
 from pathlib import Path
-from privacy_gateway import GatewayConfig, PrivacyGateway
+from allonym import GatewayConfig, PrivacyGateway
 
 gateway = PrivacyGateway(GatewayConfig(signing_profile_dir=Path("signing-profile")))
 

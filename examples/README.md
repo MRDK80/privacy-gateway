@@ -1,4 +1,4 @@
-# Privacy Gateway examples
+# Allonym examples
 
 [English](README.md) | [Русский](README.ru.md)
 
@@ -11,7 +11,7 @@ Provision the local `./signing-profile` once as described in the [quickstart](..
 <!-- pgw-section: provider-boundary -->
 ## Safety requirements
 
-- Use only public `privacy_gateway` APIs, not internal modules.
+- Use only public `allonym` APIs, not internal modules.
 - Use only synthetic values: `user@example.com`, `192.0.2.10`, `2001:db8::1`,
   `+7 900 000-00-00`, `https://example.com/status` and dictionary fixtures in
   `config.example/entities.yaml` (`Синтетический Иванов`, `ООО Северный Маяк`,
@@ -30,7 +30,7 @@ choices. For the documented developer checkout:
 
 ```bash
 pip install -e ".[dev]"
-pgw key create
+allonym key create
 ```
 
 An active system key is required for manual runs; absence produces a key-store
@@ -188,16 +188,16 @@ must not be run against a working keyring without a deliberate decision.
 
 ```bash
 pip install -e ".[dev]"
-pgw key status
+allonym key status
 ```
 
 Commands in the scenario:
 
 ```bash
-pgw prepare --signing-profile ./signing-profile request.txt --out ./work
-pgw key rotate
-pgw restore --signing-profile ./signing-profile reply.txt --route ./work/route.json
-pgw key rotate
+allonym prepare --signing-profile ./signing-profile request.txt --out ./work
+allonym key rotate
+allonym restore --signing-profile ./signing-profile reply.txt --route ./work/route.json
+allonym key rotate
 ```
 
 Exit 0: key create/status/rotate success. Exit 3: status without a key, repeated
@@ -219,14 +219,14 @@ response, restoration and cleanup, with Bash/PowerShell differences.
 
 ```bash
 pip install -e ".[dev]"
-pgw key status
+allonym key status
 ```
 
 Commands in the scenario:
 
 ```bash
-pgw prepare --signing-profile ./signing-profile ./pgw_demo/request.txt --out ./pgw_demo/work
-pgw restore --signing-profile ./signing-profile ./pgw_demo/reply.txt \
+allonym prepare --signing-profile ./signing-profile ./pgw_demo/request.txt --out ./pgw_demo/work
+allonym restore --signing-profile ./signing-profile ./pgw_demo/reply.txt \
   --route ./pgw_demo/work/route.json \
   --out ./pgw_demo/restored.txt
 rm -rf ./pgw_demo

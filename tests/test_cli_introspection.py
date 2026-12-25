@@ -409,7 +409,7 @@ def test_agent_example_documents_safe_introspection(
 ) -> None:
     """Пример содержит безопасный agent-сценарий без побочных эффектов."""
     text = (_DOCS_ROOT / relative).read_text(encoding="utf-8")
-    assert "pgw --describe" in text
+    assert "allonym --describe" in text
     assert "(../docs/ADR-151-cli-introspection.md)" in text
     collapsed = _collapsed(relative)
     assert safety_phrase in collapsed

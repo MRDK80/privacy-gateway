@@ -10,8 +10,8 @@ Provision the local `./signing-profile` once as described in the [quickstart](..
 
 ## Why there is no executable script
 
-- Key management is CLI-only: `pgw key create`, `pgw key status`, `pgw key rotate`.
-  `privacy_gateway.keystore` is internal, not exported in `__all__`; see
+- Key management is CLI-only: `allonym key create`, `allonym key status`, `allonym key rotate`.
+  `allonym.keystore` is internal, not exported in `__all__`; see
   [Library API](../docs/LIBRARY_API.md).
 - Only create/status/rotate exist (ADR-47/#47); no CLI key-deletion or undo exists.
 - Rotation is destructive for deep history. Key backup/export is not implemented;
@@ -36,13 +36,13 @@ routes and to unsigned 1.0/1.1 archives opened with `--legacy-unsigned`.
 
 ```bash
 pip install -e ".[dev]"
-pgw key status
+allonym key status
 ```
 
 Status returns 0 if an active key exists,3 if absent. Create one if needed:
 
 ```bash
-pgw key create
+allonym key create
 ```
 
 Repeated create returns 3 without overwriting. `--force` replaces active and removes
@@ -53,26 +53,26 @@ retired: it is a reset, not rotation; earlier generations become unreadable.
 Prepare under K0:
 
 ```bash
-pgw prepare --signing-profile ./signing-profile request.txt --out ./work
+allonym prepare --signing-profile ./signing-profile request.txt --out ./work
 ```
 
 Rotate to K1:
 
 ```bash
-pgw key rotate
+allonym key rotate
 ```
 
 Restore the request prepared under K0:
 
 ```bash
-pgw restore --signing-profile ./signing-profile reply.txt --route ./work/route.json
+allonym restore --signing-profile ./signing-profile reply.txt --route ./work/route.json
 ```
 
 No manual re-encryption is required. Restore tries `[active, retired]` and reads
 the previous generation (ADR-23). Rotate to K2:
 
 ```bash
-pgw key rotate
+allonym key rotate
 ```
 
 Restoring the same route now returns 3: neither available key decrypts K0.
