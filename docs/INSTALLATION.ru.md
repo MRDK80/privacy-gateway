@@ -3,7 +3,7 @@
 [English](INSTALLATION.md) | [Русский](INSTALLATION.ru.md)
 
 Translation of: INSTALLATION.md  
-Reviewed against commit: 5db3e6702e979ba39c2897026b7872e86e2fb704
+Reviewed against commit: babdff181630867101e4e7e6707f64c8587fb1c2
 Translation status: current
 
 Поддерживаются Python 3.11 и 3.12 на Linux и Windows. Проверьте версию

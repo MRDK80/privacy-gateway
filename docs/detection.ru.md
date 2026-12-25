@@ -3,7 +3,7 @@
 [English](detection.md) | [Русский](detection.ru.md)
 
 Translation of: detection.md  
-Reviewed against commit: cd7d884e040bb8ac215a0d6144141ae0cc66f72a
+Reviewed against commit: babdff181630867101e4e7e6707f64c8587fb1c2
 Translation status: current
 
 <!-- pgw-section: security-boundary -->

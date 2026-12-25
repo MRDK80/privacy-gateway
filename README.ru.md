@@ -3,7 +3,7 @@
 [English](https://github.com/MRDK80/privacy-gateway/blob/main/README.md) | [Русский](https://github.com/MRDK80/privacy-gateway/blob/main/README.ru.md)
 
 Translation of: README.md  
-Reviewed against commit: 5db3e6702e979ba39c2897026b7872e86e2fb704
+Reviewed against commit: babdff181630867101e4e7e6707f64c8587fb1c2
 Translation status: current
 
 Локальный CLI-инструмент и библиотека для безопасной подготовки корпоративных

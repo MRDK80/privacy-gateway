@@ -3,7 +3,7 @@
 [English](SECURITY.md) | [Русский](SECURITY.ru.md)
 
 Translation of: SECURITY.md  
-Reviewed against commit: 159575a761b7ad44c727cd076a8b3f1d9a4a5f70
+Reviewed against commit: babdff181630867101e4e7e6707f64c8587fb1c2
 Translation status: current
 
 Документ описывает модель угроз Allonym, что попадает на диск, как

@@ -3,7 +3,7 @@
 [English](DEPENDENCIES.md) | [Русский](DEPENDENCIES.ru.md)
 
 Translation of: DEPENDENCIES.md  
-Reviewed against commit: 9f0f1a93203940b84c5aa48a442506011a243d30  
+Reviewed against commit: babdff181630867101e4e7e6707f64c8587fb1c2
 Translation status: current
 
 Текущий состав установки закреплён в [pyproject.toml](../pyproject.toml).
