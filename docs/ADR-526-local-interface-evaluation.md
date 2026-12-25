@@ -22,7 +22,7 @@ The current public facade supports explicit `text`, `json`, and `yaml` modes,
 opaque context, correlation ID, and token count. It exposes no supported
 replacement spans or detector findings. CLI and Library API have independent
 contracts; a CLI JSON envelope or internal report is not an API for a GUI.
-The [#525 evaluation](https://github.com/MRDK80/privacy-gateway/issues/525) accepts bounded
+The [ADR-525 evaluation](ADR-525-format-expansion-evaluation.md) accepts bounded
 CSV only as a **future design target**. No CSV/TSV/office input is accepted by
 this proposal or by the current facade.
 
@@ -111,6 +111,7 @@ surface or trust boundary and needs an owner-approved follow-on design.
   outside this decision and require separate evidence.
 
 This document is a design comparison on roadmap base
-`d3e2b19bb65603db34a3b428c664f829153ccf3c`. Its before/after demo shows
-only the documentation diff. After #525 is integrated, re-evaluate this
-proposal against the resulting roadmap SHA and rerun the full local gate.
+`bfc6b0a496ae003321e4064b28817769746b918f`, which includes the accepted
+ADR-525 evaluation. Its before/after demo shows only the documentation diff.
+The proposed prototype remains limited to text, JSON and YAML; any later CSV
+implementation needs its own approved contract and verification.

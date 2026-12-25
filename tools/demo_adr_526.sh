@@ -16,6 +16,11 @@ if [[ "$(git rev-parse "${base}^{commit}")" != "$base" ||
   echo "Pass full commit SHAs." >&2
   exit 2
 fi
+if [[ "$(git rev-parse HEAD)" != "$head" ]]; then
+  echo "Checkout HEAD differs from the candidate SHA." >&2
+  exit 2
+fi
+git merge-base --is-ancestor "$base" "$head"
 
 echo "Base: $base"
 echo "Head: $head"
