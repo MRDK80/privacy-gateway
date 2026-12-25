@@ -7,6 +7,7 @@ import json
 import os
 import subprocess
 import sys
+import sysconfig
 from pathlib import Path
 from unittest.mock import patch
 
@@ -18,7 +19,7 @@ from allonym import cli
 
 def _entrypoint(name: str) -> Path:
     suffix = ".exe" if sys.platform == "win32" else ""
-    return Path(sys.executable).with_name(name + suffix)
+    return Path(sysconfig.get_path("scripts")) / (name + suffix)
 
 
 def _run(name: str, *args: str) -> subprocess.CompletedProcess[str]:
