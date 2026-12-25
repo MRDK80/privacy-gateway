@@ -126,10 +126,18 @@ def tokenize(
 
     token_map: dict[int, TokenRecord] = {}
     covered: list[tuple[int, int]] = []
+    nonpositive_span = any(entity.start >= entity.end for entity in entities)
 
     for orig_idx, entity in indexed:
         s, e = entity.start, entity.end
-        overlaps = any(not (e <= cs or s >= ce) for cs, ce in covered)
+        if nonpositive_span:
+            overlaps = any(not (e <= cs or s >= ce) for cs, ce in covered)
+        else:
+            # Findings are visited from right to left. The most recently
+            # accepted span is the only one a new span can intersect.
+            overlaps = bool(covered) and not (
+                e <= covered[-1][0] or s >= covered[-1][1]
+            )
         if overlaps:
             log.warning(
                 "Skipping overlapping entity %r at [%d, %d)",
