@@ -8,8 +8,8 @@ from pathlib import Path
 
 import pytest
 
-from privacy_gateway.input_parser import read_input
-from privacy_gateway.models import (
+from allonym.input_parser import read_input
+from allonym.models import (
     EncodingError,
     InputError,
     InputSource,

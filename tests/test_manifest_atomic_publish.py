@@ -19,9 +19,9 @@ from typing import IO, Any
 
 import pytest
 
-from privacy_gateway.crypto import generate_key
-from privacy_gateway.manifest import build_manifest, save_manifest
-from privacy_gateway.models import EntityType, ManifestEntry, TokenRecord
+from allonym.crypto import generate_key
+from allonym.manifest import build_manifest, save_manifest
+from allonym.models import EntityType, ManifestEntry, TokenRecord
 
 _SYNTHETIC_EMAIL = "user@example.com"  # pragma: allowlist secret
 _SYNTHETIC_IP = "192.0.2.10"  # pragma: allowlist secret

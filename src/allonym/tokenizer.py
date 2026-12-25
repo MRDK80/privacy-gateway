@@ -23,8 +23,8 @@ from __future__ import annotations
 import logging
 from typing import Protocol
 
-from privacy_gateway.financial import FINANCIAL_TYPES
-from privacy_gateway.models import (
+from allonym.financial import FINANCIAL_TYPES
+from allonym.models import (
     ConfigurationError,
     DetectedEntity,
     EntityType,

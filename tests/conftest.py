@@ -26,7 +26,7 @@ from unittest.mock import patch
 
 import pytest
 
-from privacy_gateway.crypto import generate_key
+from allonym.crypto import generate_key
 
 KEY_MATERIAL_RE = re.compile(r"[A-Za-z0-9_\-]{43}=")
 
@@ -43,7 +43,7 @@ def exit_code(exc: SystemExit) -> int:
 
 def run_cli(*args: str) -> int:
     """Invoke the real entry point and require its process-exit contract."""
-    from privacy_gateway.cli import main
+    from allonym.cli import main
 
     with patch.object(sys, "argv", ["pgw", *args]):
         with pytest.raises(SystemExit) as exc_info:
@@ -99,7 +99,7 @@ class _SigningTestBackend:
 
 def make_signing_profile(path: Path) -> Path:
     """Initialize an explicit profile while the test signing backend is installed."""
-    from privacy_gateway.signing_keys import SigningKeys
+    from allonym.signing_keys import SigningKeys
 
     path.mkdir(mode=0o700, exist_ok=True)
     keys = SigningKeys(path)
@@ -112,5 +112,5 @@ def signing_profile(
     tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
 ) -> Path:
     backend = _SigningTestBackend()
-    monkeypatch.setattr("privacy_gateway.signing_keys._get_backend", lambda: backend)
+    monkeypatch.setattr("allonym.signing_keys._get_backend", lambda: backend)
     return make_signing_profile(tmp_path_factory.mktemp("signing-profile"))

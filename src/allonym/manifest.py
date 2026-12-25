@@ -38,9 +38,9 @@ import os
 import tempfile
 from pathlib import Path
 
-from privacy_gateway.crypto import decrypt, encrypt
-from privacy_gateway.models import ManifestEntry, TokenRecord
-from privacy_gateway.publish import publish_temp
+from allonym.crypto import decrypt, encrypt
+from allonym.models import ManifestEntry, TokenRecord
+from allonym.publish import publish_temp
 
 # Префикс/суффикс временного файла публикации манифеста.
 # Имя не совпадает с manifest.json и не воспринимается как манифест.

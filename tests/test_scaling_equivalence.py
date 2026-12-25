@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import random
 
-from privacy_gateway.detector import _Candidate, _resolve_overlaps
-from privacy_gateway.models import DetectedEntity, DetectionConfidence, EntityType
-from privacy_gateway.tokenizer import tokenize
+from allonym.detector import _Candidate, _resolve_overlaps
+from allonym.models import DetectedEntity, DetectionConfidence, EntityType
+from allonym.tokenizer import tokenize
 
 
 def _previous_overlap_policy(candidates: list[_Candidate]) -> list[_Candidate]:

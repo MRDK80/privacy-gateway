@@ -8,8 +8,8 @@ from __future__ import annotations  # noqa: I001
 
 import pytest
 
-from privacy_gateway.models import EntityType, ProcessingStatus
-from privacy_gateway.validator import ValidationResult, validate
+from allonym.models import EntityType, ProcessingStatus
+from allonym.validator import ValidationResult, validate
 
 
 # ---------------------------------------------------------------------------
@@ -151,7 +151,7 @@ def test_validator_catches_what_detector_misses() -> None:
     конкретные паттерны. Строка «aB3xQ9mZpLwY7nKv2RtS5dUe» не попадает
     ни под один паттерн Э3, но валидатор Э5 ловит её по Shannon-энтропии.
     """
-    from privacy_gateway.detector import DetectorConfig, detect_entities
+    from allonym.detector import DetectorConfig, detect_entities
 
     high_entropy_token = "aB3xQ9mZpLwY7nKv2RtS5dUe"  # pragma: allowlist secret
     text = f"Значение поля: {high_entropy_token}"
@@ -199,8 +199,8 @@ def test_findings_do_not_leak_values() -> None:
 
 def test_tokenizer_output_passes_validator() -> None:
     """Нормальный выход tokenize() из Э4 проходит валидацию со статусом OK."""
-    from privacy_gateway.detector import DetectorConfig, detect_entities
-    from privacy_gateway.tokenizer import tokenize
+    from allonym.detector import DetectorConfig, detect_entities
+    from allonym.tokenizer import tokenize
 
     text = (
         "Письмо от Ивана Иванова на адрес user@example.com получено "

@@ -14,7 +14,7 @@ from typing import Any
 
 import pytest
 
-from privacy_gateway import __version__, doctor
+from allonym import __version__, doctor
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -146,9 +146,9 @@ class Missing(importlib.abc.MetaPathFinder):
 sys.meta_path.insert(0, Missing())
 sys.argv = ['pgw'] + (['--json', 'doctor'] if mode == 'json' else ['doctor'])
 if mode == 'module':
-    runpy.run_module('privacy_gateway', run_name='__main__')
+    runpy.run_module('allonym', run_name='__main__')
 else:
-    from privacy_gateway.bootstrap import main
+    from allonym.bootstrap import main
     main()
 """
     result = subprocess.run(
@@ -319,8 +319,8 @@ def test_lazy_public_exports(tmp_path: Path) -> None:
     source = """
 import sys
 sys.path.insert(0, sys.argv[1])
-import privacy_gateway as p
-assert 'privacy_gateway.facade' not in sys.modules
+import allonym as p
+assert 'allonym.facade' not in sys.modules
 assert set(p.__all__) <= set(dir(p))
 for name in p.__all__:
     assert getattr(p, name) is getattr(p, name)
@@ -406,8 +406,8 @@ def test_cold_doctor_bootstrap_file_boundary(
 
     copied = tmp_path / "source"
     shutil.copytree(
-        ROOT / "src" / "privacy_gateway",
-        copied / "privacy_gateway",
+        ROOT / "src" / "allonym",
+        copied / "allonym",
         ignore=shutil.ignore_patterns("__pycache__"),
     )
     before = {
@@ -426,9 +426,9 @@ class Missing(importlib.abc.MetaPathFinder):
 sys.meta_path.insert(0, Missing())
 sys.argv = ['pgw'] + (['--json', 'doctor'] if mode == 'json' else ['doctor'])
 if mode == 'module':
-    runpy.run_module('privacy_gateway', run_name='__main__')
+    runpy.run_module('allonym', run_name='__main__')
 else:
-    from privacy_gateway.bootstrap import main
+    from allonym.bootstrap import main
     main()
 """
     result = subprocess.run(

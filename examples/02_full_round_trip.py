@@ -42,7 +42,7 @@ import tempfile
 from collections.abc import Callable
 from pathlib import Path
 
-from privacy_gateway import GatewayConfig, PreparedPayload, PrivacyGateway
+from allonym import GatewayConfig, PreparedPayload, PrivacyGateway
 
 ENTITIES_CONFIG = Path("config.example") / "entities.yaml"
 

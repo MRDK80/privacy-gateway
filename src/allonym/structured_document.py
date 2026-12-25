@@ -3,13 +3,13 @@
 from collections.abc import Callable, Iterable
 from typing import Literal
 
-from privacy_gateway.json_document import (
+from allonym.json_document import (
     JsonValue,
     check_serialized_size,
     parse_document,
     serialize_document,
 )
-from privacy_gateway.yaml_document import YAML_EXTRA_ESCAPES, parse_yaml_document
+from allonym.yaml_document import YAML_EXTRA_ESCAPES, parse_yaml_document
 
 StructuredFormat = Literal["json", "yaml"]
 DocumentFormat = Literal["text"] | StructuredFormat

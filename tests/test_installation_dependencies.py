@@ -24,7 +24,10 @@ def test_base_dependencies_and_extras_match_installation_contract() -> None:
     ]
     assert set(project["optional-dependencies"]) == {"dev"}
     assert config["build-system"]["requires"] == ["setuptools>=77.0.3", "wheel"]
-    assert project["scripts"] == {"pgw": "privacy_gateway.bootstrap:main"}
+    assert project["scripts"] == {
+        "allonym": "allonym.bootstrap:main",
+        "pgw": "allonym.bootstrap:main",
+    }
 
 
 def test_supported_python_versions_match_ci_matrix() -> None:
@@ -80,10 +83,10 @@ def test_public_import_and_help_do_not_load_optional_tools(tmp_path: Path) -> No
         import keyring
         keyring.get_keyring = forbidden_effect
 
-        import privacy_gateway
-        for name in privacy_gateway.__all__:
-            assert hasattr(privacy_gateway, name)
-        from privacy_gateway.cli import main
+        import allonym
+        for name in allonym.__all__:
+            assert hasattr(allonym, name)
+        from allonym.cli import main
         sys.argv = ["pgw", "--help"]
         try:
             main()

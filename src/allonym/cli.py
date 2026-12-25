@@ -1,7 +1,7 @@
-"""Точка входа CLI Privacy Gateway — Этапы Э1–Э8.
+"""Точка входа CLI Allonym — Этапы Э1–Э8.
 
 Публичный контракт:
-    python -m privacy_gateway <command> [options]
+    python -m allonym <command> [options]
 
 Команды:
     detect      Диагностика сущностей (без шифрования)
@@ -34,24 +34,24 @@ from io import StringIO
 from pathlib import Path
 from typing import Any, cast
 
-from privacy_gateway.artifact_signing import (
+from allonym.artifact_signing import (
     STRUCTURED_ROUTE_FORMATS,
     read_signed_route,
     signing_profile,
 )
-from privacy_gateway.input_parser import read_input, read_structured_input
-from privacy_gateway.json_document import DocumentError
-from privacy_gateway.keystore import KeyNotFoundError, KeystoreError, get_key
-from privacy_gateway.models import (
+from allonym.input_parser import read_input, read_structured_input
+from allonym.json_document import DocumentError
+from allonym.keystore import KeyNotFoundError, KeystoreError, get_key
+from allonym.models import (
     ConfigurationError,
     InputError,
     ProcessingStatus,
     RestoreStrictError,
 )
-from privacy_gateway.pipeline import PipelineResult, prepare_pipeline
-from privacy_gateway.routing import load_routing_config
-from privacy_gateway.signing_keys import SigningRegistryError
-from privacy_gateway.structured_document import (
+from allonym.pipeline import PipelineResult, prepare_pipeline
+from allonym.routing import load_routing_config
+from allonym.signing_keys import SigningRegistryError
+from allonym.structured_document import (
     DocumentFormat,
     StructuredFormat,
     parse_structured_source,
@@ -149,6 +149,15 @@ class _ExceptionRule:
     machine_error: _MachineError
 
 
+def _program_name() -> str:
+    """Use only the two installed entry-point names in public CLI output."""
+    return "pgw" if Path(sys.argv[0]).stem == "pgw" else "allonym"
+
+
+def _human_error(exc: Exception) -> str:
+    return str(exc).replace("'pgw key ", f"'{_program_name()} key ")
+
+
 def _report_exception(
     exc: Exception,
     rules: tuple[_ExceptionRule, ...],
@@ -172,10 +181,10 @@ def _report_exception(
                 rule.machine_error.public_type,
                 rule.machine_error.safe_message,
             )
-            print(f"{rule.prefix}: {exc}", file=sys.stderr)
+            print(f"{rule.prefix}: {_human_error(exc)}", file=sys.stderr)
             return rule.exit_code
     _record_machine_error("internal_error", "internal_error", "Internal error.")
-    print(f"{default_prefix}: {exc}", file=sys.stderr)
+    print(f"{default_prefix}: {_human_error(exc)}", file=sys.stderr)
     return default_code
 
 
@@ -252,15 +261,16 @@ _RESTORE_WRITE_RULES: tuple[_ExceptionRule, ...] = (
 )
 
 
-def _build_parser() -> argparse.ArgumentParser:
+def _build_parser(*, program: str | None = None) -> argparse.ArgumentParser:
+    program = _program_name() if program is None else program
     parser = argparse.ArgumentParser(
-        prog="pgw",
-        description="Privacy Gateway: local text preparation for an LLM.",
+        prog=program,
+        description="Allonym: local text preparation for an LLM.",
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
     # --- doctor ---
-    from privacy_gateway.doctor import configure_parser
+    from allonym.doctor import configure_parser
 
     doctor_parser = sub.add_parser("doctor", help="Check the base installation.")
     configure_parser(doctor_parser)
@@ -414,7 +424,7 @@ def _build_parser() -> argparse.ArgumentParser:
         help=(
             "Overwrite the existing key. WARNING: all previously created "
             "manifests will become unreadable. To rotate instead, use "
-            "'pgw key rotate'."
+            f"'{program} key rotate'."
         ),
     )
 
@@ -448,7 +458,7 @@ def _entity_to_cli_dict(entity: Any) -> dict[str, Any]:
 
 def _cmd_detect(args: argparse.Namespace) -> int:
     """Обработка команды detect."""
-    from privacy_gateway.detector import detect_entities, load_config
+    from allonym.detector import detect_entities, load_config
 
     try:
         input_text = (
@@ -574,7 +584,7 @@ def _signed_response_format(
 
 def _cmd_restore(args: argparse.Namespace) -> int:
     """Обработка команды restore."""
-    from privacy_gateway.restore import RestoreError, restore_text, write_restored
+    from allonym.restore import RestoreError, restore_text, write_restored
 
     response_formats: dict[str, StructuredFormat] = {
         ".json": "json", ".yaml": "yaml", ".yml": "yaml",
@@ -690,7 +700,7 @@ def _cmd_restore(args: argparse.Namespace) -> int:
 
 def _cmd_key_create(args: argparse.Namespace) -> int:
     """Обработка команды key create."""
-    from privacy_gateway.keystore import KeyExistsError, KeystoreError, create_key
+    from allonym.keystore import KeyExistsError, KeystoreError, create_key
 
     rules: tuple[_ExceptionRule, ...] = (
         _ExceptionRule(
@@ -714,7 +724,7 @@ def _cmd_key_create(args: argparse.Namespace) -> int:
             (
                 "Key already exists. Use --force to overwrite it (WARNING: "
                 "all existing manifests will become unreadable). To rotate "
-                "instead, use 'pgw key rotate'."
+                f"instead, use '{_program_name()} key rotate'."
             ),
             file=sys.stderr,
         )
@@ -728,7 +738,7 @@ def _cmd_key_create(args: argparse.Namespace) -> int:
 
 def _cmd_key_status(_args: argparse.Namespace) -> int:
     """Обработка команды key status."""
-    from privacy_gateway.keystore import KeystoreError, key_exists
+    from allonym.keystore import KeystoreError, key_exists
 
     rules: tuple[_ExceptionRule, ...] = (
         _ExceptionRule(
@@ -752,21 +762,21 @@ def _cmd_key_status(_args: argparse.Namespace) -> int:
         print("Key is present in the system keyring.")
     else:
         _record_machine_error("key_not_found", "keystore_error", "Key not found.")
-        print("Key not found. Run 'pgw key create'.", file=sys.stderr)
+        print(f"Key not found. Run '{_program_name()} key create'.", file=sys.stderr)
         return 3
     return 0
 
 
 def _cmd_key_rotate(_args: argparse.Namespace) -> int:
     """Обработка команды key rotate."""
-    from privacy_gateway.keystore import KeyNotFoundError, KeystoreError, rotate_key
+    from allonym.keystore import KeyNotFoundError, KeystoreError, rotate_key
 
     # KeyNotFoundError — подкласс KeystoreError, поэтому идёт первым.
     rules: tuple[_ExceptionRule, ...] = (
         _ExceptionRule(
             KeyNotFoundError,
             4,
-            "Key not found. Run 'pgw key create' first. Details",
+            f"Key not found. Run '{_program_name()} key create' first. Details",
             _MachineError("key_not_found", "keystore_error", "Key not found."),
         ),
         _ExceptionRule(
@@ -1060,7 +1070,8 @@ def _describe_command(
 
 def _build_catalog() -> dict[str, Any]:
     """Построить каталог из фактического parser и typed registry."""
-    parser = _build_parser()
+    # Keep machine contract text canonical across both entry points.
+    parser = _build_parser(program="allonym")
     top_parsers, top_summaries = _subcommands(parser)
     commands: list[dict[str, Any]] = []
     for name in sorted(top_parsers):
@@ -1087,7 +1098,7 @@ def _build_catalog() -> dict[str, Any]:
     return {
         "schema_version": _CLI_CATALOG_SCHEMA_VERSION,
         "kind": _CLI_CATALOG_KIND,
-        "program": parser.prog,
+        "program": _program_name(),
         "operational_json_schema_version": _JSON_SCHEMA_VERSION,
         "global_controls": [
             {
@@ -1246,7 +1257,7 @@ def main() -> None:
     """Точка входа CLI с явным opt-in JSON-режимом."""
     argv = sys.argv[1:]
     if argv and argv[0] == "doctor":
-        from privacy_gateway.doctor import main as doctor_main
+        from allonym.doctor import main as doctor_main
 
         sys.exit(doctor_main(argv[1:]))
     if argv and argv[0] == _DESCRIBE_FLAG:

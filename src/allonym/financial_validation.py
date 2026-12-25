@@ -7,8 +7,8 @@ from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field
 from itertools import groupby
 
-from privacy_gateway.financial import FINANCIAL_TYPES
-from privacy_gateway.models import EntityType, TokenRecord
+from allonym.financial import FINANCIAL_TYPES
+from allonym.models import EntityType, TokenRecord
 
 # The residual guard deliberately owns its labels, boundaries and block grammar.
 # A detection lexer or classification miss must still leave a required field here.

@@ -37,7 +37,7 @@ SYNTH_TEXT = f"Связь: {SYNTH_EMAIL}, {SYNTH_IP}, {SYNTH_PHONE}\n"
 @pytest.fixture()
 def mock_keyring(fernet_key: bytes) -> Iterator[bytes]:
     """Подменяет lookup в restore; prepare получает ключ явно."""
-    with patch("privacy_gateway.restore.get_all_keys", return_value=[fernet_key]):
+    with patch("allonym.restore.get_all_keys", return_value=[fernet_key]):
         yield fernet_key
 
 
@@ -48,9 +48,9 @@ def _prepare_artifacts(
     text: str = SYNTH_TEXT,
 ) -> Path:
     """Запустить prepare_pipeline и вернуть out_dir со статусом OK."""
-    from privacy_gateway.models import ProcessingStatus
-    from privacy_gateway.pipeline import prepare_pipeline
-    from privacy_gateway.routing import load_routing_config
+    from allonym.models import ProcessingStatus
+    from allonym.pipeline import prepare_pipeline
+    from allonym.routing import load_routing_config
 
     out_dir = tmp_path / "out"
     cfg = load_routing_config(None)
@@ -84,7 +84,7 @@ def test_no_output_on_failure(
     tmp_path: Path, mock_keyring: bytes, failure_mode: str
 ) -> None:
     """При отказе выходной файл и временные файлы отсутствуют."""
-    from privacy_gateway.keystore import KeyNotFoundError
+    from allonym.keystore import KeyNotFoundError
 
     key = mock_keyring
     out_dir = _prepare_artifacts(tmp_path, key, signing_profile)
@@ -124,7 +124,7 @@ def test_no_output_on_failure(
     else:  # missing_key
         llm_reply_path = out_dir / "prompt.txt"
         with patch(
-            "privacy_gateway.restore.get_all_keys",
+            "allonym.restore.get_all_keys",
             side_effect=KeyNotFoundError("no key"),
         ):
             code = run_cli(

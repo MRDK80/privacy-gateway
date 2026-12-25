@@ -26,8 +26,8 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import (
 )
 from keyring.errors import PasswordDeleteError
 
-from privacy_gateway.keystore import KeyNotFoundError, KeystoreError, _get_backend
-from privacy_gateway.publish import publish_temp
+from allonym.keystore import KeyNotFoundError, KeystoreError, _get_backend
+from allonym.publish import publish_temp
 
 if sys.platform == "win32":
     import msvcrt

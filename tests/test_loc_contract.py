@@ -9,19 +9,19 @@ from pathlib import Path
 
 import pytest
 
-from privacy_gateway.artifact_signing import sign_route, signature_path
-from privacy_gateway.crypto import generate_key
-from privacy_gateway.models import (
+from allonym.artifact_signing import sign_route, signature_path
+from allonym.crypto import generate_key
+from allonym.models import (
     ConfigurationError,
     DetectedEntity,
     DetectionConfidence,
     EntityType,
     ProcessingStatus,
 )
-from privacy_gateway.pipeline import prepare_pipeline
-from privacy_gateway.restore import restore_text
-from privacy_gateway.routing import RoutingConfig
-from privacy_gateway.signing_keys import SigningKeys
+from allonym.pipeline import prepare_pipeline
+from allonym.restore import restore_text
+from allonym.routing import RoutingConfig
+from allonym.signing_keys import SigningKeys
 
 
 def inject_loc(monkeypatch: pytest.MonkeyPatch, name: str) -> None:
@@ -38,7 +38,7 @@ def inject_loc(monkeypatch: pytest.MonkeyPatch, name: str) -> None:
             for match in re.finditer(re.escape(name), text)
         ]
 
-    monkeypatch.setattr("privacy_gateway.pipeline.detect_entities", detect)
+    monkeypatch.setattr("allonym.pipeline.detect_entities", detect)
 
 
 @pytest.mark.parametrize(
@@ -57,7 +57,7 @@ def test_loc_prepares_and_restores(
 ) -> None:
     inject_loc(monkeypatch, name)
     key = generate_key()
-    monkeypatch.setattr("privacy_gateway.restore.get_all_keys", lambda: [key])
+    monkeypatch.setattr("allonym.restore.get_all_keys", lambda: [key])
     result = prepare_pipeline(
         text,
         "synthetic",
@@ -136,7 +136,7 @@ def test_loc_restore_rejects_invalid_manifest_record(
     name = "Asterwick"
     inject_loc(monkeypatch, name)
     key = generate_key()
-    monkeypatch.setattr("privacy_gateway.restore.get_all_keys", lambda: [key])
+    monkeypatch.setattr("allonym.restore.get_all_keys", lambda: [key])
     assert (
         prepare_pipeline(
             name,
@@ -182,7 +182,7 @@ def test_loc_partial_overlap_fails_closed(
         DetectedEntity(EntityType.LOC, 0, 9, DetectionConfidence.HIGH, "test", "loc"),
         DetectedEntity(EntityType.ORG, 4, 15, DetectionConfidence.HIGH, "test", "org"),
     ]
-    monkeypatch.setattr("privacy_gateway.pipeline.detect_entities", lambda *_: findings)
+    monkeypatch.setattr("allonym.pipeline.detect_entities", lambda *_: findings)
     with pytest.raises(ConfigurationError, match="part of a LOC"):
         prepare_pipeline(
             "Asterwick Works",
@@ -211,7 +211,7 @@ def test_same_value_of_different_types_gets_distinct_tokens(
             strict=True,
         )
     ]
-    monkeypatch.setattr("privacy_gateway.pipeline.detect_entities", lambda *_: findings)
+    monkeypatch.setattr("allonym.pipeline.detect_entities", lambda *_: findings)
     assert (
         prepare_pipeline(
             text,
@@ -235,7 +235,7 @@ def test_loc_route_requires_location_record(
 ) -> None:
     text = "Asterwick"
     key = generate_key()
-    monkeypatch.setattr("privacy_gateway.restore.get_all_keys", lambda: [key])
+    monkeypatch.setattr("allonym.restore.get_all_keys", lambda: [key])
     findings = []
     if manifest_kind == "org":
         findings = [
@@ -244,7 +244,7 @@ def test_loc_route_requires_location_record(
                 "test", "org"
             )
         ]
-    monkeypatch.setattr("privacy_gateway.pipeline.detect_entities", lambda *_: findings)
+    monkeypatch.setattr("allonym.pipeline.detect_entities", lambda *_: findings)
     result = prepare_pipeline(
         text,
         "synthetic",

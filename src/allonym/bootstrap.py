@@ -9,7 +9,7 @@ import sys
 def main() -> None:
     argv = sys.argv[1:]
     if argv and argv[0] == "doctor":
-        from privacy_gateway.doctor import main as doctor_main
+        from allonym.doctor import main as doctor_main
 
         sys.exit(doctor_main(argv[1:]))
     if argv[:2] == ["--json", "doctor"]:
@@ -29,6 +29,6 @@ def main() -> None:
             )
         )
         sys.exit(3)
-    from privacy_gateway.cli import main as cli_main
+    from allonym.cli import main as cli_main
 
     cli_main()

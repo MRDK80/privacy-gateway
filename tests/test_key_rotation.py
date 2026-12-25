@@ -22,14 +22,14 @@ from unittest.mock import patch
 
 import pytest
 
-import privacy_gateway.keystore as ks
-from privacy_gateway.crypto import (
+import allonym.keystore as ks
+from allonym.crypto import (
     DecryptionError,
     decrypt_multi,
     encrypt_multi,
     generate_key,
 )
-from privacy_gateway.keystore import (
+from allonym.keystore import (
     KeyNotFoundError,
     KeystoreError,
 )
@@ -187,10 +187,10 @@ def test_full_lifecycle(
 
     Используются только синтетические данные: user@example.com.
     """
-    from privacy_gateway.models import ProcessingStatus
-    from privacy_gateway.pipeline import prepare_pipeline
-    from privacy_gateway.restore import restore_text
-    from privacy_gateway.routing import RoutingConfig
+    from allonym.models import ProcessingStatus
+    from allonym.pipeline import prepare_pipeline
+    from allonym.restore import restore_text
+    from allonym.routing import RoutingConfig
 
     old_key = ks.create_key()
     assert isinstance(old_key, bytes)
@@ -254,16 +254,16 @@ def test_archive_restore_across_two_rotations_and_key_loss(
     tmp_path: Path,
 ) -> None:
     """K0/K1/K2 and key loss, including opt-in unsigned archive formats."""
-    from privacy_gateway.manifest import build_manifest, save_manifest
-    from privacy_gateway.models import (
+    from allonym.manifest import build_manifest, save_manifest
+    from allonym.models import (
         ConfigurationError,
         EntityType,
         ProcessingStatus,
         TokenRecord,
     )
-    from privacy_gateway.pipeline import prepare_pipeline
-    from privacy_gateway.restore import restore_text
-    from privacy_gateway.routing import RoutingConfig
+    from allonym.pipeline import prepare_pipeline
+    from allonym.restore import restore_text
+    from allonym.routing import RoutingConfig
 
     original = "Contact: user@example.com"  # pragma: allowlist secret
     legacy_prompt = "Contact: [EMAIL_1]"
@@ -375,7 +375,7 @@ def test_exit_code_keystore_error(signing_profile: Path, tmp_path: Path) -> None
     source = input_file(tmp_path, "Send to user@example.com")
 
     with patch(
-        "privacy_gateway.cli.get_key",
+        "allonym.cli.get_key",
         side_effect=KeystoreError("backend unavailable"),
     ):
         code = run_cli(
@@ -411,7 +411,7 @@ def test_exit_code_token_strict_failure(tmp_path: Path) -> None:
     route_file.write_text(json.dumps(route_data), encoding="utf-8")
 
     with patch(
-        "privacy_gateway.restore.get_all_keys",
+        "allonym.restore.get_all_keys",
         return_value=[generate_key()],
     ):
         code = run_cli(
@@ -433,7 +433,7 @@ def test_exit_codes_are_distinct(signing_profile: Path, tmp_path: Path) -> None:
 
     source = input_file(tmp_path, "Send to user@example.com")
     with patch(
-        "privacy_gateway.cli.get_key",
+        "allonym.cli.get_key",
         side_effect=KeystoreError("unavailable"),
     ):
         code_4 = run_cli(
@@ -455,7 +455,7 @@ def test_exit_codes_are_distinct(signing_profile: Path, tmp_path: Path) -> None:
     llm_unknown = tmp_path / "llm_unknown.txt"
     llm_unknown.write_text("[UNKNOWN_99]", encoding="utf-8")
     with patch(
-        "privacy_gateway.restore.get_all_keys",
+        "allonym.restore.get_all_keys",
         return_value=[generate_key()],
     ):
         code_5 = run_cli(

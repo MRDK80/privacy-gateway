@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import re
 
-from privacy_gateway.financial_registry import BBAN_FORMATS, ISO_ALPHA2
-from privacy_gateway.models import EntityType
+from allonym.financial_registry import BBAN_FORMATS, ISO_ALPHA2
+from allonym.models import EntityType
 
 _GROUPED_DIGITS = re.compile(r"[0-9]+(?:(?:[ \u00a0][0-9]+)+|(?:-[0-9]+)+)?")
 _SORT_CODE = re.compile(

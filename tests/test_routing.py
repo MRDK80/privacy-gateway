@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from privacy_gateway.models import ConfigurationError
-from privacy_gateway.routing import RoutingConfig, load_routing_config
+from allonym.models import ConfigurationError
+from allonym.routing import RoutingConfig, load_routing_config
 
 
 def test_defaults_when_no_file(tmp_path: Path) -> None:

@@ -73,8 +73,8 @@ def trusted_bundle(
     if (bundle / "dist").is_symlink() or not (bundle / "dist").is_dir():
         raise SmokeError("unsafe distribution root")
     expected_names = {
-        f"privacy_gateway-{version}-py3-none-any.whl",
-        f"privacy_gateway-{version}.tar.gz",
+        f"allonym-{version}-py3-none-any.whl",
+        f"allonym-{version}.tar.gz",
     }
     if {path.name for path in bundle.iterdir()} != {
         "dist",
@@ -165,11 +165,11 @@ def published_files(
     manifest: dict[str, Any], fetch: Fetch
 ) -> list[tuple[dict[str, Any], str]]:
     version = manifest["version"]
-    url = f"https://pypi.org/pypi/privacy-gateway/{version}/json"
+    url = f"https://pypi.org/pypi/allonym/{version}/json"
     metadata = json.loads(fetch(url, 2 * 1024 * 1024))
     if (
         metadata["info"]["version"] != version
-        or re.sub(r"[-_.]+", "-", metadata["info"]["name"]).lower() != "privacy-gateway"
+        or re.sub(r"[-_.]+", "-", metadata["info"]["name"]).lower() != "allonym"
     ):
         raise SmokeError("published package identity mismatch")
     approved = {item["name"]: item for item in manifest["artifacts"]}
@@ -339,12 +339,18 @@ def installed_checks(
         or not module.is_relative_to(venv.resolve())
     ):
         raise SmokeError("installed import, version or synthetic scenario mismatch")
-    console = python.parent / ("pgw.exe" if os.name == "nt" else "pgw")
-    runner.run(kind + "-help", [str(console), "--help"], work, 30)
-    described = runner.run(kind + "-describe", [str(console), "--describe"], work, 30)
-    catalog = json.loads(described)
-    if "doctor" not in {item["id"] for item in catalog["commands"]}:
-        raise SmokeError("installed CLI introspection mismatch")
+    for command in ("allonym", "pgw"):
+        console = python.parent / (command + (".exe" if os.name == "nt" else ""))
+        runner.run(kind + "-" + command + "-help", [str(console), "--help"], work, 30)
+        described = runner.run(
+            kind + "-" + command + "-describe", [str(console), "--describe"], work, 30
+        )
+        catalog = json.loads(described)
+        if (
+            catalog.get("program") != command
+            or "doctor" not in {item["id"] for item in catalog["commands"]}
+        ):
+            raise SmokeError("installed CLI introspection mismatch: " + command)
     return {
         "version": version,
         "metadata": version,
@@ -404,7 +410,7 @@ def check(
         evidence = {
             "schema_version": 1,
             "status": "LOCAL_SIMULATION_PASS" if simulation else "PASS",
-            "project": "privacy-gateway",
+            "project": "allonym",
             "version": version,
             "source_sha": source_sha,
             "policy_sha": manifest["policy_sha"],
@@ -441,7 +447,7 @@ def local_fixture(
     """Developer-only simulation: no PyPI project query or publisher authority."""
     if not SHA.fullmatch(source_sha):
         raise SmokeError("invalid fixture source SHA")
-    version = canonical_version(source / "src/privacy_gateway/__init__.py")
+    version = canonical_version(source / "src/allonym/__init__.py")
     artifacts = verify_archives(source, dist, version)
     root.mkdir(mode=0o700, parents=True, exist_ok=False)
     bundle = root / "SIMULATED-release-bundle"
@@ -495,11 +501,11 @@ def local_fixture(
         for item in records
     ]
     metadata = json.dumps(
-        {"info": {"name": "privacy-gateway", "version": version}, "urls": urls}
+        {"info": {"name": "allonym", "version": version}, "urls": urls}
     ).encode()
 
     def fixture_fetch(url: str, limit: int) -> bytes:
-        if url == f"https://pypi.org/pypi/privacy-gateway/{version}/json":
+        if url == f"https://pypi.org/pypi/allonym/{version}/json":
             return metadata
         prefix = "https://files.pythonhosted.org/packages/LOCAL-SIMULATION/"
         if not url.startswith(prefix):

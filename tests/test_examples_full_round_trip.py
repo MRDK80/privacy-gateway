@@ -18,7 +18,7 @@ from unittest.mock import patch
 
 import pytest
 
-from privacy_gateway.crypto import generate_key
+from allonym.crypto import generate_key
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 EXAMPLE_PATH = REPO_ROOT / "examples" / "02_full_round_trip.py"
@@ -85,8 +85,8 @@ def test_round_trip_reports_expected_invariants(
     """Пример завершается кодом 0 и печатает ожидаемые инварианты."""
     key = generate_key()
     with (
-        patch("privacy_gateway.keystore.get_key", return_value=key),
-        patch("privacy_gateway.restore.get_all_keys", return_value=[key]),
+        patch("allonym.keystore.get_key", return_value=key),
+        patch("allonym.restore.get_all_keys", return_value=[key]),
         pytest.raises(SystemExit) as excinfo,
     ):
         _run_example()
@@ -108,8 +108,8 @@ def test_output_hides_internal_artifacts(
     """Вывод примера не раскрывает артефакты, пути и ключевой материал."""
     key = generate_key()
     with (
-        patch("privacy_gateway.keystore.get_key", return_value=key),
-        patch("privacy_gateway.restore.get_all_keys", return_value=[key]),
+        patch("allonym.keystore.get_key", return_value=key),
+        patch("allonym.restore.get_all_keys", return_value=[key]),
         pytest.raises(SystemExit),
     ):
         _run_example()
@@ -152,8 +152,8 @@ def test_protected_text_hides_supported_values(temp_root: Path) -> None:
 
     key = generate_key()
     with (
-        patch("privacy_gateway.keystore.get_key", return_value=key),
-        patch("privacy_gateway.restore.get_all_keys", return_value=[key]),
+        patch("allonym.keystore.get_key", return_value=key),
+        patch("allonym.restore.get_all_keys", return_value=[key]),
     ):
         assert namespace["run_round_trip"](recording_provider) == 0
 
@@ -173,7 +173,7 @@ def test_discard_runs_when_provider_fails(temp_root: Path) -> None:
 
     key = generate_key()
     with (
-        patch("privacy_gateway.keystore.get_key", return_value=key),
+        patch("allonym.keystore.get_key", return_value=key),
         pytest.raises(RuntimeError),
     ):
         namespace["run_round_trip"](failing_provider)
@@ -188,9 +188,9 @@ def test_discard_runs_when_restore_fails(temp_root: Path) -> None:
     """При исключении restore рабочий каталог всё равно освобождается."""
     key = generate_key()
     with (
-        patch("privacy_gateway.keystore.get_key", return_value=key),
+        patch("allonym.keystore.get_key", return_value=key),
         patch(
-            "privacy_gateway.facade.PrivacyGateway.restore",
+            "allonym.facade.PrivacyGateway.restore",
             side_effect=RuntimeError("сбой восстановления"),
         ),
         pytest.raises(RuntimeError),

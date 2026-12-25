@@ -8,10 +8,10 @@ import json
 from collections import defaultdict
 from pathlib import Path
 
-from privacy_gateway.detector import DetectorConfig, detect_entities
-from privacy_gateway.models import ProcessingStatus
-from privacy_gateway.pipeline import PipelineResult, _protect_text
-from privacy_gateway.routing import RoutingConfig
+from allonym.detector import DetectorConfig, detect_entities
+from allonym.models import ProcessingStatus
+from allonym.pipeline import PipelineResult, _protect_text
+from allonym.routing import RoutingConfig
 
 # Each tuple is (class, sensitive value, benign value, positive label, negative label).
 # Values and contexts are synthetic. Labels express the registered policy for this

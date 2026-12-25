@@ -114,7 +114,7 @@ def test_english_json_errors_keep_machine_codes_and_no_input_reads(
 
 def test_bootstrap_json_doctor_keeps_machine_contract() -> None:
     result = subprocess.run(
-        [sys.executable, "-B", "-m", "privacy_gateway", "--json", "doctor"],
+        [sys.executable, "-B", "-m", "allonym", "--json", "doctor"],
         capture_output=True,
         text=True,
         check=False,

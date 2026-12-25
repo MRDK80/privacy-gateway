@@ -44,7 +44,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from privacy_gateway.artifact_signing import (
+from allonym.artifact_signing import (
     SIGNED_ROUTE_VERSION,
     STRUCTURED_ROUTE_FORMATS,
     ArtifactIntegrityError,
@@ -52,23 +52,23 @@ from privacy_gateway.artifact_signing import (
     read_signed_route,
     signing_profile,
 )
-from privacy_gateway.crypto import DecryptionError, decrypt_multi
-from privacy_gateway.financial import FINANCIAL_TYPES
-from privacy_gateway.json_document import (
+from allonym.crypto import DecryptionError, decrypt_multi
+from allonym.financial import FINANCIAL_TYPES
+from allonym.json_document import (
     DocumentError,
     member_names,
 )
-from privacy_gateway.keystore import KeyNotFoundError, KeystoreError, get_all_keys
-from privacy_gateway.manifest import decode_manifest
-from privacy_gateway.models import (
+from allonym.keystore import KeyNotFoundError, KeystoreError, get_all_keys
+from allonym.manifest import decode_manifest
+from allonym.models import (
     ConfigurationError,
     EntityType,
     InputError,
     ManifestEntry,
     RestoreStrictError,
 )
-from privacy_gateway.routing import LOC_ROUTE_FORMAT_VERSION, verify_manifest_integrity
-from privacy_gateway.structured_document import (
+from allonym.routing import LOC_ROUTE_FORMAT_VERSION, verify_manifest_integrity
+from allonym.structured_document import (
     StructuredFormat,
     parse_structured,
     serialize_structured,

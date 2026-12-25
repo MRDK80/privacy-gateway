@@ -8,17 +8,17 @@ from pathlib import Path
 
 import pytest
 
-from privacy_gateway import pipeline
-from privacy_gateway.artifact_signing import (
+from allonym import pipeline
+from allonym.artifact_signing import (
     ArtifactIntegrityError,
     sign_route,
     signature_path,
 )
-from privacy_gateway.crypto import generate_key
-from privacy_gateway.pipeline import prepare_pipeline
-from privacy_gateway.restore import restore_text
-from privacy_gateway.routing import RoutingConfig
-from privacy_gateway.signing_keys import SigningKeys
+from allonym.crypto import generate_key
+from allonym.pipeline import prepare_pipeline
+from allonym.restore import restore_text
+from allonym.routing import RoutingConfig
+from allonym.signing_keys import SigningKeys
 
 _TEXT = "Synthetic contact: person@example.test"
 
@@ -48,7 +48,7 @@ def test_restore_uses_snapshot_after_verification(
         route.write_bytes(b"{}")
         return [generate_key(), key]
 
-    monkeypatch.setattr("privacy_gateway.restore.get_all_keys", replace_paths)
+    monkeypatch.setattr("allonym.restore.get_all_keys", replace_paths)
     restored = restore_text(prompt, route, signing_profile_dir=signing_profile)
     assert restored.restored_text == _TEXT
 
@@ -96,7 +96,7 @@ def test_invalid_signed_inputs_fail_before_fernet(
     def no_fernet() -> list[bytes]:
         pytest.fail("A failed authentication must precede Fernet key access.")
 
-    monkeypatch.setattr("privacy_gateway.restore.get_all_keys", no_fernet)
+    monkeypatch.setattr("allonym.restore.get_all_keys", no_fernet)
     route, _, prompt = _prepare(tmp_path, signing_profile, generate_key())
     sig_path = signature_path(route)
     sidecar = sig_path.read_bytes()

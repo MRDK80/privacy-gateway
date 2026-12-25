@@ -21,7 +21,7 @@ from yaml.events import (
 )
 from yaml.tokens import FlowMappingStartToken, FlowSequenceStartToken, ScalarToken
 
-from privacy_gateway.json_document import (
+from allonym.json_document import (
     MAX_JSON_BYTES,
     DocumentError,
     JsonNumber,

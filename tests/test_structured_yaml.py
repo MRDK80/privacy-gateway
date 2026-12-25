@@ -11,17 +11,17 @@ from pathlib import Path
 
 import pytest
 
-from privacy_gateway import DetectionError, GatewayConfig, PrivacyGateway, RestoreError
-from privacy_gateway.artifact_signing import (
+from allonym import DetectionError, GatewayConfig, PrivacyGateway, RestoreError
+from allonym.artifact_signing import (
     ArtifactIntegrityError,
     sign_route,
     signature_path,
 )
-from privacy_gateway.artifact_signing import signing_profile as signing_profile_for_test
-from privacy_gateway.json_document import JsonNumber
-from privacy_gateway.models import ConfigurationError
-from privacy_gateway.restore import restore_text
-from privacy_gateway.yaml_document import parse_yaml_document
+from allonym.artifact_signing import signing_profile as signing_profile_for_test
+from allonym.json_document import JsonNumber
+from allonym.models import ConfigurationError
+from allonym.restore import restore_text
+from allonym.yaml_document import parse_yaml_document
 from tests.conftest import run_cli
 
 _EMAIL = "sam@example.com"
@@ -47,9 +47,9 @@ def financial_config(tmp_path: Path) -> Path:
 
 @pytest.fixture(autouse=True)
 def synthetic_keys(monkeypatch: pytest.MonkeyPatch, fernet_key: bytes) -> None:
-    monkeypatch.setattr("privacy_gateway.cli.get_key", lambda: fernet_key)
-    monkeypatch.setattr("privacy_gateway.keystore.get_key", lambda: fernet_key)
-    monkeypatch.setattr("privacy_gateway.restore.get_all_keys", lambda: [fernet_key])
+    monkeypatch.setattr("allonym.cli.get_key", lambda: fernet_key)
+    monkeypatch.setattr("allonym.keystore.get_key", lambda: fernet_key)
+    monkeypatch.setattr("allonym.restore.get_all_keys", lambda: [fernet_key])
 
 
 @pytest.fixture()
@@ -272,7 +272,7 @@ def test_yaml_prepare_checks_restore_size_before_key_access(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from privacy_gateway import json_document
+    from allonym import json_document
 
     monkeypatch.setattr(json_document, "MAX_JSON_BYTES", 128)
     gateway = PrivacyGateway(GatewayConfig(workspace_dir=tmp_path))

@@ -171,7 +171,7 @@ def admit(
             root, "status", "--porcelain"
         ):
             raise ReleaseError("checkout identity or cleanliness mismatch")
-    init = source / "src/privacy_gateway/__init__.py"
+    init = source / "src/allonym/__init__.py"
     if init.is_symlink() or not init.is_file():
         raise ReleaseError("canonical version source unavailable")
     version = canonical_version(init)
@@ -271,9 +271,11 @@ def verify_record(archive: zipfile.ZipFile, name: str) -> None:
 
 
 def verify_archives(source: Path, raw: Path, version: str) -> tuple[Path, Path]:
+    if (source / "src/privacy_gateway").exists():
+        raise ReleaseError("legacy Python import namespace in release source")
     names = {
-        f"privacy_gateway-{version}-py3-none-any.whl",
-        f"privacy_gateway-{version}.tar.gz",
+        f"allonym-{version}-py3-none-any.whl",
+        f"allonym-{version}.tar.gz",
     }
     files = list(raw.iterdir())
     if {path.name for path in files} != names or len(files) != 2:
@@ -285,8 +287,8 @@ def verify_archives(source: Path, raw: Path, version: str) -> tuple[Path, Path]:
             or not 0 < path.stat().st_size <= MAX_ARTIFACT
         ):
             raise ReleaseError("unsafe release artifact")
-    wheel = raw / f"privacy_gateway-{version}-py3-none-any.whl"
-    sdist = raw / f"privacy_gateway-{version}.tar.gz"
+    wheel = raw / f"allonym-{version}-py3-none-any.whl"
+    sdist = raw / f"allonym-{version}.tar.gz"
     with zipfile.ZipFile(wheel) as archive:
         members = archive.infolist()
         if (
@@ -309,12 +311,12 @@ def verify_archives(source: Path, raw: Path, version: str) -> tuple[Path, Path]:
         raise ReleaseError("wheel version mismatch")
     modules = {
         p.relative_to(source / "src").as_posix(): p
-        for p in (source / "src/privacy_gateway").rglob("*")
+        for p in (source / "src/allonym").rglob("*")
         if p.is_file() and (p.suffix == ".py" or p.name == "py.typed")
     }
     with zipfile.ZipFile(wheel) as archive, tarfile.open(sdist) as tar:
         root = tar.getmembers()[0].name.split("/")[0]
-        metadata_dir = f"privacy_gateway-{version}.dist-info/"
+        metadata_dir = f"allonym-{version}.dist-info/"
         allowed_metadata = {
             metadata_dir + name
             for name in (
@@ -342,7 +344,7 @@ def verify_archives(source: Path, raw: Path, version: str) -> tuple[Path, Path]:
             return "".join(value.split()).replace('"', "'").lower()
 
         if (
-            metadata.get("Name") != "privacy-gateway"
+            metadata.get("Name") != "allonym"
             or metadata.get("Requires-Python") != project_data["requires-python"]
             or sorted(map(normalize, metadata.get_all("Requires-Dist", [])))
             != sorted(map(normalize, expected_requires))
@@ -365,6 +367,10 @@ def verify_archives(source: Path, raw: Path, version: str) -> tuple[Path, Path]:
             raise ReleaseError("wheel license differs from source")
         for member_info in tar.getmembers():
             relative = "/".join(member_info.name.split("/")[1:])
+            if relative == "src/privacy_gateway" or relative.startswith(
+                "src/privacy_gateway/"
+            ):
+                raise ReleaseError("legacy Python import namespace in sdist")
             if member_info.isfile() and relative.endswith(".py"):
                 original = source / relative
                 content = tar.extractfile(member_info)

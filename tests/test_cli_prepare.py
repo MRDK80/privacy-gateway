@@ -8,8 +8,8 @@ from unittest.mock import patch
 
 import pytest
 
-from privacy_gateway.cli import main
-from privacy_gateway.keystore import KeyNotFoundError
+from allonym.cli import main
+from allonym.keystore import KeyNotFoundError
 
 
 def test_missing_keyring_key_message(
@@ -27,7 +27,7 @@ def test_missing_keyring_key_message(
              str(source), "--out", str(out_dir)],
         ),
         patch(
-            "privacy_gateway.cli.get_key",
+            "allonym.cli.get_key",
             side_effect=KeyNotFoundError("No key found. Run 'pgw key create' first."),
         ) as get_key,
         pytest.raises(SystemExit) as exc,

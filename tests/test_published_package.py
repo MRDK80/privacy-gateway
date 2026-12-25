@@ -39,8 +39,8 @@ def approved(tmp_path: Path) -> tuple[Path, dict[str, Any], str, dict[str, bytes
     bundle = tmp_path / "bundle"
     (bundle / "dist").mkdir(parents=True)
     data = {
-        f"privacy_gateway-{VERSION}-py3-none-any.whl": b"synthetic wheel",
-        f"privacy_gateway-{VERSION}.tar.gz": b"synthetic sdist",
+        f"allonym-{VERSION}-py3-none-any.whl": b"synthetic wheel",
+        f"allonym-{VERSION}.tar.gz": b"synthetic sdist",
     }
     records = []
     for name, body in data.items():
@@ -81,11 +81,11 @@ def fake_fetch(manifest: dict[str, Any], data: dict[str, bytes]) -> published.Fe
         for item in manifest["artifacts"]
     ]
     metadata = json.dumps(
-        {"info": {"name": "privacy-gateway", "version": VERSION}, "urls": urls}
+        {"info": {"name": "allonym", "version": VERSION}, "urls": urls}
     ).encode()
 
     def fetch(url: str, limit: int) -> bytes:
-        if url == f"https://pypi.org/pypi/privacy-gateway/{VERSION}/json":
+        if url == f"https://pypi.org/pypi/allonym/{VERSION}/json":
             assert limit == 2 * 1024 * 1024
             return metadata
         name = url.rsplit("/", 1)[-1]
@@ -147,7 +147,7 @@ def test_index_metadata_must_match_approved_release(
     original = fake_fetch(manifest, data)
     body = json.loads(
         original(
-            f"https://pypi.org/pypi/privacy-gateway/{VERSION}/json", 2 * 1024 * 1024
+            f"https://pypi.org/pypi/allonym/{VERSION}/json", 2 * 1024 * 1024
         )
     )
     if change == "digest":
@@ -225,7 +225,7 @@ def test_injected_provider_is_explicitly_a_simulation(
 
 
 def test_pip_uses_only_the_checked_local_artifact(tmp_path: Path) -> None:
-    artifact = tmp_path / f"privacy_gateway-{VERSION}-py3-none-any.whl"
+    artifact = tmp_path / f"allonym-{VERSION}-py3-none-any.whl"
     artifact.write_bytes(b"synthetic")
     venv = tmp_path / "wheel-venv"
     (venv / "bin").mkdir(parents=True)
@@ -237,7 +237,7 @@ def test_pip_uses_only_the_checked_local_artifact(tmp_path: Path) -> None:
         if label.endswith("-synthetic"):
             return json.dumps(
                 {
-                    "module_file": str(venv / "lib/privacy_gateway/__init__.py"),
+                    "module_file": str(venv / "lib/allonym/__init__.py"),
                     "version": VERSION,
                     "metadata": VERSION,
                     "roundtrip": True,
@@ -245,7 +245,8 @@ def test_pip_uses_only_the_checked_local_artifact(tmp_path: Path) -> None:
                 }
             )
         if label.endswith("-describe"):
-            return json.dumps({"commands": [{"id": "doctor"}]})
+            command = label.split("-")[-2]
+            return json.dumps({"program": command, "commands": [{"id": "doctor"}]})
         return ""
 
     runner: Any = SimpleNamespace(run=run)
@@ -254,7 +255,9 @@ def test_pip_uses_only_the_checked_local_artifact(tmp_path: Path) -> None:
     assert command[-1] == str(artifact)
     assert "--isolated" in command and "--no-cache-dir" in command
     assert command[command.index("--index-url") + 1] == "https://pypi.org/simple"
-    assert not any("privacy-gateway==" in arg for arg in command)
+    assert not any("allonym==" in arg for arg in command)
+    for entry in ("allonym", "pgw"):
+        assert any(args[-1] == "--describe" and entry in args[0] for args in calls)
 
 
 def test_global_pip_config_is_disabled(tmp_path: Path) -> None:

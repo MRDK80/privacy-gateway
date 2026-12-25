@@ -1,4 +1,4 @@
-"""Privacy Gateway: local text protection before external processing.
+"""Allonym: local text protection before external processing.
 
 Stable library imports are exposed from the top-level package, including
 GatewayConfig, PreparedPayload, PrivacyGateway, PrivacyGatewayError,
@@ -12,7 +12,7 @@ from __future__ import annotations
 from importlib import import_module
 from typing import TYPE_CHECKING, Any
 
-from privacy_gateway.exceptions import (
+from allonym.exceptions import (
     ConfigurationError,
     DetectionError,
     IntegrityError,
@@ -23,7 +23,7 @@ from privacy_gateway.exceptions import (
 )
 
 if TYPE_CHECKING:
-    from privacy_gateway.facade import (
+    from allonym.facade import (
         GatewayConfig,
         PreparedPayload,
         PrivacyGateway,
@@ -41,7 +41,7 @@ _FACADE_EXPORTS = frozenset({
 def __getattr__(name: str) -> Any:
     if name not in _FACADE_EXPORTS:
         raise AttributeError(name)
-    value = getattr(import_module("privacy_gateway.facade"), name)
+    value = getattr(import_module("allonym.facade"), name)
     globals()[name] = value
     return value
 

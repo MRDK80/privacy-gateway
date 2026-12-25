@@ -11,7 +11,7 @@ from math import ceil
 from time import perf_counter_ns, process_time_ns
 from typing import Protocol, cast
 
-from privacy_gateway.detector import detect_entities, load_config
+from allonym.detector import detect_entities, load_config
 from tools.ner_baseline import FIXTURES, SPLITS, Span, load_corpus, score
 
 MODEL = "xx_ent_wiki_sm"

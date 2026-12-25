@@ -9,21 +9,21 @@ from typing import Any
 
 import pytest
 
-import privacy_gateway
-import privacy_gateway.facade as facade
+import allonym
+import allonym.facade as facade
 
 
 def test_facade_does_not_document_an_unimplemented_context_manager() -> None:
-    gateway = privacy_gateway.PrivacyGateway
+    gateway = allonym.PrivacyGateway
     assert not hasattr(gateway, "__enter__")
-    assert gateway.__module__ == "privacy_gateway.facade"
+    assert gateway.__module__ == "allonym.facade"
     assert facade.__doc__ is not None
     assert "либо через контекстный менеджер" not in facade.__doc__
 
 
 def test_public_exports_and_documented_methods_have_english_docstrings() -> None:
-    for name in privacy_gateway.__all__:
-        exported = getattr(privacy_gateway, name)
+    for name in allonym.__all__:
+        exported = getattr(allonym, name)
         if name == "__version__":
             assert isinstance(exported, str)
             continue
@@ -31,8 +31,8 @@ def test_public_exports_and_documented_methods_have_english_docstrings() -> None
         assert doc
         assert not re.search("[А-Яа-яЁё]", doc), name
     for owner, names in (
-        (privacy_gateway.PrivacyGateway, ("prepare", "restore", "discard", "config")),
-        (privacy_gateway.RestoreContext, ("to_token", "from_token")),
+        (allonym.PrivacyGateway, ("prepare", "restore", "discard", "config")),
+        (allonym.RestoreContext, ("to_token", "from_token")),
     ):
         for name in names:
             doc = inspect.getdoc(getattr(owner, name))
@@ -47,8 +47,8 @@ def test_library_reference_snippets_run_in_isolated_synthetic_sandbox(
         raise AssertionError("No real keyring backend may be selected")
 
     monkeypatch.setattr("keyring.get_keyring", forbidden_backend)
-    monkeypatch.setattr("privacy_gateway.keystore.get_key", lambda: fernet_key)
-    monkeypatch.setattr("privacy_gateway.restore.get_all_keys", lambda: [fernet_key])
+    monkeypatch.setattr("allonym.keystore.get_key", lambda: fernet_key)
+    monkeypatch.setattr("allonym.restore.get_all_keys", lambda: [fernet_key])
     text = "Email user@example.com"
     namespace: dict[str, Any] = {
         "text": text,

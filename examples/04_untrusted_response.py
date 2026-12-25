@@ -54,7 +54,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from privacy_gateway import GatewayConfig, PrivacyGateway, StrictTokenError
+from allonym import GatewayConfig, PrivacyGateway, StrictTokenError
 
 ENTITIES_CONFIG = Path("config.example") / "entities.yaml"
 

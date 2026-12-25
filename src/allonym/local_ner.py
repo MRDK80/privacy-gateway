@@ -13,7 +13,7 @@ from threading import Lock
 from typing import Any
 from unicodedata import name
 
-from privacy_gateway.models import ConfigurationError
+from allonym.models import ConfigurationError
 
 Span = tuple[int, int, str]
 LABELS = ("PERSON", "ORG", "LOC")

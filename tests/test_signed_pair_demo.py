@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 import pytest
 
-from privacy_gateway import GatewayConfig, IntegrityError, PrivacyGateway
+from allonym import GatewayConfig, IntegrityError, PrivacyGateway
 from tests.conftest import run_cli
 
 
@@ -20,9 +20,9 @@ def test_signed_round_trip_and_refusal(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    monkeypatch.setattr("privacy_gateway.pipeline.get_key", lambda: fernet_key)
-    monkeypatch.setattr("privacy_gateway.keystore.get_key", lambda: fernet_key)
-    monkeypatch.setattr("privacy_gateway.restore.get_all_keys", lambda: [fernet_key])
+    monkeypatch.setattr("allonym.pipeline.get_key", lambda: fernet_key)
+    monkeypatch.setattr("allonym.keystore.get_key", lambda: fernet_key)
+    monkeypatch.setattr("allonym.restore.get_all_keys", lambda: [fernet_key])
     prefix = "Отправьте ответ " if language == "ru" else "Send a reply to "
     original = prefix + "owner@example.test"
     alternate = prefix + "other@example.test"
@@ -61,7 +61,7 @@ def test_signed_round_trip_and_refusal(
         metadata = json.loads(route.read_bytes())
         metadata["manifest_sha256"] = hashlib.sha256(substitute).hexdigest()
         route.write_text(json.dumps(metadata), encoding="utf-8")
-        with patch("privacy_gateway.restore.get_all_keys") as decrypt_keys:
+        with patch("allonym.restore.get_all_keys") as decrypt_keys:
             with pytest.raises(IntegrityError):
                 gateway.restore(pair.text, context=pair.context)
             assert run_cli(*args) == 3
@@ -85,7 +85,7 @@ def test_legacy_digest_diagnostics_are_redacted(
 ) -> None:
     import traceback
 
-    monkeypatch.setattr("privacy_gateway.keystore.get_key", lambda: fernet_key)
+    monkeypatch.setattr("allonym.keystore.get_key", lambda: fernet_key)
     gateway = PrivacyGateway(
         GatewayConfig(workspace_dir=tmp_path, signing_profile_dir=signing_profile)
     )

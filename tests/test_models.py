@@ -7,8 +7,8 @@ from pathlib import Path
 
 import pytest
 
-from privacy_gateway.detector import DetectorConfig, detect_entities, load_config
-from privacy_gateway.models import (
+from allonym.detector import DetectorConfig, detect_entities, load_config
+from allonym.models import (
     DetectedEntity,
     DetectionConfidence,
     EntityType,

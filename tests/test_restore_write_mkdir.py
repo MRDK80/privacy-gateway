@@ -13,8 +13,8 @@ from typing import Any
 
 import pytest
 
-from privacy_gateway.models import ConfigurationError
-from privacy_gateway.restore import write_restored
+from allonym.models import ConfigurationError
+from allonym.restore import write_restored
 
 PLAINTEXT = "Иванов Иван, ivan@example.com"
 
@@ -112,7 +112,7 @@ def test_write_restored_failure_does_not_publish_newline_text(
     def reject_replace(*_args: object) -> None:
         raise PermissionError("replace denied")
 
-    monkeypatch.setattr("privacy_gateway.restore.os.replace", reject_replace)
+    monkeypatch.setattr("allonym.restore.os.replace", reject_replace)
     with pytest.raises(ConfigurationError):
         write_restored("RU: Анна\r\nEN: Anna\n", out_path, overwrite=True)
 
