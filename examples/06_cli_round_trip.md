@@ -18,8 +18,15 @@ printed. Work files live in a dedicated directory removed during cleanup.
 
 ## Environment
 
+Start with a clean CLI installation from the [installation guide](../docs/INSTALLATION.md)
+and a separate checkout containing this example. Use the installed executable
+calculated there (`Pgw` in Bash or PowerShell); `pgw` below denotes that
+executable. If it is not on `PATH`, replace `pgw` below with `"$Pgw"` in Bash
+or `& $Pgw` in PowerShell. The guide's library venv is a separate environment. Manual key
+commands below touch your system keyring; the automated test uses an isolated
+keystore instead.
+
 ```bash
-pip install -e ".[dev]"
 pgw key status
 ```
 
@@ -72,9 +79,29 @@ OK: <prompt.txt> / <route.json> / <manifest.json>
 ```
 
 The three listed files and the detached signature `route.json.sig` appear directly in `./pgw_demo/work`, without subdirectories.
-Prompt and route exclude original values; manifest values are encrypted.
+The supported source values in this fixture are absent from prompt and route;
+manifest values are encrypted. Detection can miss other sensitive or identifying
+content, so this result is not permission to send an unreviewed prompt.
 Repeated prepare to the same directory without `--overwrite` returns 3 with
 `BLOCKED:` in stderr, preserving existing artifacts.
+
+If prepare returns `PENDING` (exit 2), or `BLOCKED` (exit 3), do not send anything:
+neither result creates a usable artifact set. `PENDING` asks for a local human
+decision; there is no CLI approval flag. Read the reason printed by prepare
+and inspect the input locally. `pgw detect` can provide separate, limited
+metadata, but it does not reproduce the validator's findings. Stop, or correct
+the source/policy through the normal trusted workflow and run prepare again
+into a fresh output directory.
+Do not treat approval as a way to export an unprotected input.
+
+Before any external handoff, open `./pgw_demo/work/prompt.txt` locally in a
+trusted editor. For this synthetic fixture, check that the example email,
+documentation IP address and test telephone are replaced by tokens. Check the
+remaining words and combinations of fields for sensitive context that the
+detector may not recognize. If anything remains or you are unsure, do not send
+the file; revise the input and prepare a fresh artifact set. `pgw detect` is a
+diagnostic summary, not a substitute for this review. Never send `route.json`,
+`route.json.sig`, `manifest.json`, the signing profile or restored output.
 
 ## Step 3: simulate the response
 
@@ -126,6 +153,45 @@ No bad-restored output file is created: no partial result is published.
 consciously for investigation; strict mode rejects instead of partially restoring
 such a response.
 
+## Optional: move the local artifact directory
+
+After Step 5 and before cleanup, move the **whole** `work` directory, including
+`route.json.sig` and `manifest.json`, within the same trusted local account.
+Restore from a different working directory using the same signing profile and
+system key. The route's relative manifest path resolves from the route directory,
+not the current working directory. This is a local relocation, not a supported
+cross-machine export of keys or signing trust, and none of these files is a
+provider payload.
+
+Bash:
+
+```bash
+mv ./pgw_demo/work ./pgw_demo/moved-work
+(
+  cd ./pgw_demo
+  pgw restore --signing-profile ../signing-profile reply.txt \
+    --route moved-work/route.json --out restored_after_move.txt
+)
+```
+
+PowerShell:
+
+```powershell
+Move-Item .\pgw_demo\work .\pgw_demo\moved-work
+Push-Location .\pgw_demo
+try {
+    pgw restore --signing-profile ..\signing-profile .\reply.txt `
+      --route .\moved-work\route.json --out .\restored_after_move.txt
+    if ($LASTEXITCODE -ne 0) { throw 'restore after move failed' }
+} finally {
+    Pop-Location
+}
+```
+
+The second output should match `restored.txt` exactly and remains sensitive.
+If the signing profile or key is unavailable, restore fails closed; copying
+the artifact directory alone does not recreate either one.
+
 <!-- pgw-section: cleanup -->
 ## Step 6: cleanup
 
@@ -153,6 +219,7 @@ there is no CLI key-deletion command. Key management is create/status/rotate.
 | Create key |0 | Created-key stdout |
 | Repeated create |3 | Existing-key stderr |
 | Prepare |0 | OK line, four artifacts |
+| Prepare with PENDING decision |2 | PENDING stderr, no usable artifacts; review locally and stop or retry after correction |
 | Prepare collision without overwrite |3 | BLOCKED stderr |
 | Restore with output |0 | OK path stdout, report stderr |
 | Strict unknown token |5 | Rejection stderr, no output file |

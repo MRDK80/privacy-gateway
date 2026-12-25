@@ -14,6 +14,9 @@ Choose pipx for the CLI: its environment does not expose the library to your
 Python project. For the library, use a separate venv and pip. Installation needs
 GitHub/package-index reads; do not disable TLS or use sudo. Doctor makes no
 external network requests.
+Installing the package does not create a system-keyring key or a signing profile.
+Set them up explicitly in a trusted local account as described in the
+[first-run guide](../README.md#first-run) before preparing data.
 
 <!-- pgw-section: cli-install -->
 ## CLI with pipx
@@ -128,6 +131,12 @@ the CLI and repeat the original install with `Source` set to the newly verified
 immutable SHA or confirmed release version. For the library, point `Source` at
 the verified target before running the upgrade command. Uninstall removes the
 package. Keys, configuration and user files stay in place.
+Keep the owner-controlled signing profile, keyring key and local artifact pairs
+when changing the installed package. Record the verified source SHA, then check
+`--describe` and a synthetic restore with the same profile and key after the
+change. Package reinstall is not an archive migration or key backup; do not use
+`pgw key create --force` as an update step. See the
+[CLI journey](../examples/06_cli_round_trip.md) for local review and restore.
 
 ### pipx, Linux
 

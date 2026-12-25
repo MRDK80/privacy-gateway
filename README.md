@@ -158,6 +158,15 @@ pgw prepare --signing-profile ./signing-profile input.txt --out ./pgw_out
 pgw restore --signing-profile ./signing-profile llm_reply.txt --route ./pgw_out/route.json --out restored.txt
 ```
 
+After a successful prepare, inspect `prompt.txt` locally before any handoff:
+supported detection can miss sensitive context. If prepare reports `PENDING`
+(exit 2) or `BLOCKED` (exit 3), no usable artifact set is created; do not send
+anything. Review the input locally and stop or correct it before preparing
+again. There is no CLI flag to approve a `PENDING` result. The
+[CLI round-trip guide](https://github.com/MRDK80/privacy-gateway/blob/main/examples/06_cli_round_trip.md) gives the full synthetic
+inspection, local artifact-directory relocation and restore steps; the
+[installation guide](https://github.com/MRDK80/privacy-gateway/blob/main/docs/INSTALLATION.md) covers reinstall and update.
+
 Strict mode is the default: an unknown or malformed token causes exit code 5,
 and no result file is created. Lenient mode requires explicit `--lenient`;
 it does not make the model's response trustworthy.
@@ -209,7 +218,8 @@ secret blocking, an untrusted model response, key rotation and a CLI round trip.
 - Tokens are not stable across runs: numbering is per document, so `[EMAIL_1]`
   can refer to different values in different runs.
 - Detection diagnostics do not authorize source-text disclosure.
-- `PENDING` is not a permissive `OK`; it requires manual approval.
+- `PENDING` is not a permissive `OK`: manual review cannot export an artifact
+  that prepare refused to create.
 - TOCTOU protection during overwrite needs separate test and implementation-audit
   evidence; this README makes no blanket guarantee.
 
