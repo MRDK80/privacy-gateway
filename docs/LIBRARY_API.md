@@ -83,6 +83,19 @@ decision status. Policy refusals use the usual decision statuses. Invalid
 YAML responses raise `RestoreError`. The CLI exposes the same explicit format
 through its command catalog.
 
+### Strict CSV round trip
+
+Pass `input_format="csv"` to protect one UTF-8 table with explicit headers
+and comma-separated fields. The authenticated context binds the protected
+cells and their order. The response may use different CSV quoting or record
+breaks if the decoded table is identical. Editing a cell or reordering rows
+or columns causes a strict refusal. This check also applies when token
+restoration is configured as lenient.
+
+Review the protected table before handoff. The recovered table contains
+sensitive plaintext. See [ADR-596](ADR-596-strict-csv.md) for accepted
+documents, resource limits and refusal rules.
+
 ## Local image input
 
 `PrivacyGateway.prepare_image` accepts a single local PNG/JPEG and an explicit

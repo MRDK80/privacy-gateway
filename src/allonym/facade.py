@@ -307,7 +307,7 @@ class PrivacyGateway:
         Args:
             text: Consumer input text.
             correlation_id: Optional non-sensitive identifier returned to the caller.
-            input_format: Explicit format. JSON and YAML require one document.
+            input_format: Explicit format. JSON, YAML and CSV require one document.
 
         Returns:
             PreparedPayload with protected text and an opaque local context.
@@ -318,7 +318,7 @@ class PrivacyGateway:
             DetectionError: Fail-closed preparation; no protected payload is returned.
                 Failure cleanup follows the documented artifact-cleanup guarantees.
         """
-        if input_format not in ("text", "json", "yaml"):
+        if input_format not in ("text", "json", "yaml", "csv"):
             raise ConfigurationError("Unsupported input format.")
         if input_format != "text":
             try:

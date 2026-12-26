@@ -35,6 +35,7 @@ ADR-23: MultiFernet обеспечивает чтение манифестов, 
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -56,6 +57,7 @@ from allonym.crypto import DecryptionError, decrypt_multi
 from allonym.financial import FINANCIAL_TYPES
 from allonym.json_document import (
     DocumentError,
+    JsonValue,
     member_names,
 )
 from allonym.keystore import KeyNotFoundError, KeystoreError, get_all_keys
@@ -93,6 +95,7 @@ class RestoreResult:
     warnings: list[str] = field(default_factory=list)
     strict: bool = True
     _structured_anomaly_counts: tuple[int, int] | None = field(default=None, repr=False)
+    document_format: StructuredFormat | None = field(default=None, repr=False)
 
     @property
     def tokens_expected_count(self) -> int:
@@ -217,6 +220,7 @@ def _restore_structured_response(
     values: dict[str, str],
     result: RestoreResult,
     document_format: StructuredFormat,
+    csv_document: JsonValue = None,
 ) -> RestoreResult:
     label = document_format.upper()
     counts: Counter[str] = Counter()
@@ -232,7 +236,7 @@ def _restore_structured_response(
                 yield text[previous:start]
                 yield values[token]
                 previous = end
-            elif result.strict:
+            elif result.strict or document_format == "csv":
                 raise RestoreStrictError(
                     f"Strict mode: unacceptable token in a {label} value."
                 )
@@ -243,7 +247,11 @@ def _restore_structured_response(
         yield text[previous:]
 
     try:
-        document = parse_structured(response, document_format)
+        document = (
+            csv_document
+            if document_format == "csv"
+            else parse_structured(response, document_format)
+        )
         if any(
             next(_structured_token_candidates(name), None) is not None
             for name in member_names(document)
@@ -252,11 +260,15 @@ def _restore_structured_response(
         result.restored_text = serialize_structured(
             document, substituted_parts, document_format
         )
+        if document_format == "csv":
+            parse_structured(result.restored_text, "csv")
     except DocumentError as exc:
         raise RestoreError(str(exc)) from None
 
     result.tokens_found = set(counts)
     result.tokens_missing = result.tokens_expected - result.tokens_found
+    if document_format == "csv" and result.tokens_missing:
+        raise RestoreStrictError("CSV response is missing manifest tokens.")
     result.tokens_duplicated = {token for token, count in counts.items() if count > 1}
     result._structured_anomaly_counts = len(unknown), len(malformed)
     for token in sorted(result.tokens_missing):
@@ -305,6 +317,7 @@ def restore_text(
     """
     result = RestoreResult(strict=strict)
 
+    csv_document: JsonValue = None
     if legacy_unsigned:
         try:
             route_data = json.loads(route_path.read_text(encoding="utf-8"))
@@ -328,6 +341,28 @@ def restore_text(
     else:
         keys_profile = signing_profile(signing_profile_dir, route_path.parent)
         route_data = read_signed_route(keys_profile, route_path)
+        if STRUCTURED_ROUTE_FORMATS.get(route_data["format_version"]) == "csv":
+            if response_format not in (None, "csv"):
+                label = response_format.upper()
+                raise InputError(
+                    f"A {label} response file requires a signed {label} route."
+                )
+            if response_had_bom:
+                raise RestoreError(
+                    "CSV response must not start with a byte order mark."
+                )
+            try:
+                csv_document = parse_structured(llm_response, "csv")
+                canonical = serialize_structured(
+                    csv_document, lambda text: (text,), "csv"
+                )
+            except DocumentError as exc:
+                raise RestoreError(str(exc)) from None
+            digest = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+            if digest != route_data["csv_table_sha256"]:
+                raise RestoreStrictError(
+                    "CSV response changed the signed protected table."
+                )
         try:
             manifest_path = _resolve_manifest_path(
                 route_data, route_path, manifest_path_override
@@ -340,6 +375,7 @@ def restore_text(
 
     route_version = route_data["format_version"]
     document_format = STRUCTURED_ROUTE_FORMATS.get(route_version)
+    result.document_format = document_format
     if response_format is not None and response_format != document_format:
         label = response_format.upper()
         raise InputError(f"A {label} response file requires a signed {label} route.")
@@ -399,7 +435,7 @@ def restore_text(
     result.tokens_expected = set(manifest_tokens)
     if document_format is not None:
         return _restore_structured_response(
-            llm_response, value_map, result, document_format
+            llm_response, value_map, result, document_format, csv_document
         )
 
     # --- 5. Классифицировать токены и применить подстановку ---

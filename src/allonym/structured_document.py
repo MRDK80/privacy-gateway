@@ -3,6 +3,7 @@
 from collections.abc import Callable, Iterable
 from typing import Literal
 
+from allonym.csv_document import parse_csv_document, serialize_csv_document
 from allonym.json_document import (
     JsonValue,
     check_serialized_size,
@@ -11,13 +12,15 @@ from allonym.json_document import (
 )
 from allonym.yaml_document import YAML_EXTRA_ESCAPES, parse_yaml_document
 
-StructuredFormat = Literal["json", "yaml"]
+StructuredFormat = Literal["json", "yaml", "csv"]
 DocumentFormat = Literal["text"] | StructuredFormat
 
 
 def parse_structured(text: str, document_format: StructuredFormat) -> JsonValue:
     if document_format == "yaml":
         return parse_yaml_document(text)
+    if document_format == "csv":
+        return parse_csv_document(text)
     return parse_document(text)
 
 
@@ -26,6 +29,8 @@ def serialize_structured(
     string_parts: Callable[[str], Iterable[str]],
     document_format: StructuredFormat,
 ) -> str:
+    if document_format == "csv":
+        return serialize_csv_document(document, string_parts)
     # Emit compact YAML flow syntax with quoted string keys and values.
     return serialize_document(
         document,
@@ -38,4 +43,7 @@ def parse_structured_source(text: str, document_format: StructuredFormat) -> Jso
     document = parse_structured(text, document_format)
     if document_format == "yaml":
         check_serialized_size(document, extra_escapes=YAML_EXTRA_ESCAPES)
+    elif document_format == "csv":
+        # Ensure the original fits the same canonical limits after restoration.
+        serialize_csv_document(document, lambda text: (text,))
     return document

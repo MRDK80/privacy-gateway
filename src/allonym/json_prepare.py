@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+from typing import cast
 
 from allonym import detector, validator
 from allonym.detector import DetectorConfig, FinancialOverlap
@@ -314,6 +315,11 @@ class _Protection:
         elif isinstance(source, str) and isinstance(output, str):
             self.verify_residual(output)
             records_for_field = self.fields.get(path, [])
+            if self.label == "CSV" and (
+                output.count("[") != len(records_for_field)
+                or output.count("]") != len(records_for_field)
+            ):
+                raise ProtectionError("CSV output contains an unbound token delimiter.")
             if not _matches_substitutions(source, output, records_for_field):
                 raise ProtectionError(
                     f"{self.label} protection changed text outside its substitutions."
@@ -346,6 +352,34 @@ class _Protection:
             self.verify_residual(output.lexeme)
 
 
+def _csv_objects(
+    document: JsonValue,
+) -> tuple[list[str], list[JsonValue]]:
+    # The CSV parser guarantees strings and uniform widths before protection.
+    header, *rows = cast(list[list[str]], document)
+    return header, [
+        dict(zip(header, row, strict=True)) for row in rows
+    ]
+
+
+def _protect_csv(source: JsonValue, protection: _Protection) -> str:
+    header, rows = _csv_objects(source)
+    if any("[" in name or "]" in name for name in header):
+        raise ProtectionError("A CSV header contains a token delimiter.")
+    protected: list[JsonValue] = [[*header]]
+    for index, row in enumerate(rows):
+        values = protection.protect(row, (index,))
+        assert isinstance(values, dict)
+        protected.append([values[name] for name in header])
+    encoded = serialize_structured(protected, lambda text: (text,), "csv")
+    reparsed_header, reparsed_rows = _csv_objects(parse_structured(encoded, "csv"))
+    if header != reparsed_header or len(rows) != len(reparsed_rows):
+        raise ProtectionError("CSV protection changed the table shape.")
+    for index, (old, new) in enumerate(zip(rows, reparsed_rows, strict=True)):
+        protection.verify(old, new, (index,))
+    return encoded
+
+
 def protect_document(
     source: JsonValue,
     config: DetectorConfig,
@@ -353,10 +387,13 @@ def protect_document(
     document_format: StructuredFormat = "json",
 ) -> ProtectedContent:
     protection = _Protection(config, routing, document_format)
-    protected = protection.protect(source)
-    encoded = serialize_structured(protected, lambda text: (text,), document_format)
-    parsed = parse_structured(encoded, document_format)
-    protection.verify(source, parsed)
+    if document_format == "csv":
+        encoded = _protect_csv(source, protection)
+    else:
+        protected = protection.protect(source)
+        encoded = serialize_structured(protected, lambda text: (text,), document_format)
+        parsed = parse_structured(encoded, document_format)
+        protection.verify(source, parsed)
     return ProtectedContent(
         encoded, protection.records, protection.originals, protection.detected_count
     )

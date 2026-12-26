@@ -1556,3 +1556,9 @@ are separate tasks under [#567](https://github.com/MRDK80/privacy-gateway/issues
 contract for a single bounded PNG or JPEG. The first direction reuses existing
 protected text preparation. Image output and pixel restoration require a
 separate decision.
+
+## ADR-596. Strict CSV round trip
+
+Accepted for implementation. The explicit CSV mode binds the protected
+table to its signed local route and restores equivalent decoded cells in
+order. See [ADR-596](ADR-596-strict-csv.md).
