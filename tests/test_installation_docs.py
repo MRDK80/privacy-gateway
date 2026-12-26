@@ -17,8 +17,9 @@ from tools import verify_installation_docs as docs
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def test_complete_document_uses_one_immutable_source() -> None:
-    text = (ROOT / "docs/INSTALLATION.md").read_text(encoding="utf-8")
+@pytest.mark.parametrize("filename", ["INSTALLATION.md", "INSTALLATION.ru.md"])
+def test_complete_document_uses_one_immutable_source(filename: str) -> None:
+    text = (ROOT / "docs" / filename).read_text(encoding="utf-8")
     blocks = docs.extract_blocks(text)
     assert set(blocks) == docs.LABELS
     for name, body in blocks.items():
@@ -41,8 +42,8 @@ def test_invalid_document_fails_closed(mutation: str) -> None:
         text += "\n<!-- pgw-install-smoke: cli-linux -->\n```bash\ntrue\n```"
     elif mutation == "source":
         text = text.replace(
-            "git+https://github.com/MRDK80/allonym.git@",
-            "git+https://example.invalid/wrong@",
+            "allonym==",
+            "unrelated==",
             1,
         )
     else:

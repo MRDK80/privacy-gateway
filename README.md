@@ -76,12 +76,12 @@ system backends before accessing keys. Allonym does not support a
 <!-- pgw-section: installation -->
 ## Installation
 
-For the CLI, use pipx with Python 3.11 or 3.12. Until a separately approved PyPI
-publication, install the verified source commit rather than a same-named package
-from an index. If pipx is already installed, on Linux with `python3.12` available:
+For the CLI, use pipx with Python 3.11 or 3.12. The first Allonym alpha,
+[`0.6.0a1`](https://pypi.org/project/allonym/0.6.0a1/), is available on PyPI.
+If pipx is already installed, on Linux with `python3.12` available:
 
 ```bash
-pipx install --python python3.12 "git+https://github.com/MRDK80/allonym.git@d153d442b5c439d7a961275429c19a8aa98a022b"
+pipx install --python python3.12 --index-url https://pypi.org/simple "allonym==0.6.0a1"
 allonym --help
 allonym doctor
 ```

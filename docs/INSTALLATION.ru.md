@@ -3,20 +3,19 @@
 [English](INSTALLATION.md) | [Русский](INSTALLATION.ru.md)
 
 Translation of: INSTALLATION.md  
-Reviewed against commit: babdff181630867101e4e7e6707f64c8587fb1c2
+Reviewed against commit: 13ab55262d7087c94be29d04347cf866b15f71f8
 Translation status: current
 
 Поддерживаются Python 3.11 и 3.12 на Linux и Windows. Проверьте версию
 выбранного интерпретатора; `requires-python >=3.11` не расширяет tested matrix.
-Команды ниже устанавливают конкретный исходный commit, а не editable checkout.
-Git должен быть доступен установщику. Наличие нашего релиза на PyPI пока не
-подтверждено: не заменяйте source URL случайным одноимённым пакетом из index.
-После отдельно подтверждённой публикации installation spec можно заменить
-проверенным `allonym==VERSION` из release evidence.
+Команды ниже устанавливают точную
+[альфа-версию Allonym `0.6.0a1`](https://pypi.org/project/allonym/0.6.0a1/)
+из публичного индекса PyPI. Исходники закреплены тегом
+[`v0.6.0a1`](https://github.com/MRDK80/allonym/releases/tag/v0.6.0a1).
 
 Для CLI выберите pipx: его отдельное окружение не делает Library API доступным
 вашему Python-проекту. Для Library API используйте отдельный venv с pip.
-Установка требует чтения GitHub и package index; не отключайте TLS и не
+Установка требует доступа к PyPI; не отключайте TLS и не
 используйте sudo. Диагностика doctor не отправляет внешних сетевых запросов.
 Установка пакета не создаёт ключ в системном keyring и профиль подписи.
 Настройте их явно в доверенной локальной учётной записи по
@@ -40,11 +39,11 @@ Python 3.11 вместо используемого по умолчанию 3.12
 ```bash
 set -e
 Python="${ALLONYM_PYTHON:-python3.12}"
-Source="git+https://github.com/MRDK80/allonym.git@d153d442b5c439d7a961275429c19a8aa98a022b"
+Source="allonym==0.6.0a1"
 "$Python" -m venv .pipx-tools
 PipxPython="$PWD/.pipx-tools/bin/python"
 "$PipxPython" -m pip install pipx
-"$PipxPython" -m pipx install --python "$Python" "$Source"
+"$PipxPython" -m pipx install --python "$Python" --index-url https://pypi.org/simple "$Source"
 PipxBin="$("$PipxPython" -m pipx environment --value PIPX_BIN_DIR)"
 Allonym="$PipxBin/allonym"
 Pgw="$PipxBin/pgw"
@@ -64,13 +63,13 @@ Pgw="$PipxBin/pgw"
 ```powershell
 $ErrorActionPreference = 'Stop'
 $Python = if ($env:ALLONYM_PYTHON) { $env:ALLONYM_PYTHON } else { 'python' }
-$Source = 'git+https://github.com/MRDK80/allonym.git@d153d442b5c439d7a961275429c19a8aa98a022b'
+$Source = 'allonym==0.6.0a1'
 & $Python -m venv .pipx-tools
 if ($LASTEXITCODE -ne 0) { throw 'venv failed' }
 $PipxPython = Join-Path $PWD '.pipx-tools\Scripts\python.exe'
 & $PipxPython -m pip install pipx
 if ($LASTEXITCODE -ne 0) { throw 'pipx bootstrap failed' }
-& $PipxPython -m pipx install --python $Python $Source
+& $PipxPython -m pipx install --python $Python --index-url https://pypi.org/simple $Source
 if ($LASTEXITCODE -ne 0) { throw 'pipx install failed' }
 $PipxBin = & $PipxPython -m pipx environment --value PIPX_BIN_DIR
 if ($LASTEXITCODE -ne 0) { throw 'pipx path failed' }
@@ -100,10 +99,10 @@ metadata: ни у `allonym`, ни у `pgw` нет отдельного флаг�
 ```bash
 set -e
 Python="${ALLONYM_PYTHON:-python3.12}"
-Source="git+https://github.com/MRDK80/allonym.git@d153d442b5c439d7a961275429c19a8aa98a022b"
+Source="allonym==0.6.0a1"
 "$Python" -m venv .venv
 VenvPython="$PWD/.venv/bin/python"
-"$VenvPython" -m pip install "$Source"
+"$VenvPython" -m pip install --index-url https://pypi.org/simple "$Source"
 "$VenvPython" -c 'from importlib.metadata import version; from allonym import PrivacyGateway; print(version("allonym"))'
 "$VenvPython" -m allonym --help
 "$VenvPython" -m allonym --describe
@@ -116,11 +115,11 @@ VenvPython="$PWD/.venv/bin/python"
 ```powershell
 $ErrorActionPreference = 'Stop'
 $Python = if ($env:ALLONYM_PYTHON) { $env:ALLONYM_PYTHON } else { 'python' }
-$Source = 'git+https://github.com/MRDK80/allonym.git@d153d442b5c439d7a961275429c19a8aa98a022b'
+$Source = 'allonym==0.6.0a1'
 & $Python -m venv .venv
 if ($LASTEXITCODE -ne 0) { throw 'venv failed' }
 $VenvPython = Join-Path $PWD '.venv\Scripts\python.exe'
-& $VenvPython -m pip install $Source
+& $VenvPython -m pip install --index-url https://pypi.org/simple $Source
 if ($LASTEXITCODE -ne 0) { throw 'pip install failed' }
 & $VenvPython -c 'from importlib.metadata import version; from allonym import PrivacyGateway; print(version("allonym"))'
 if ($LASTEXITCODE -ne 0) { throw 'import failed' }
@@ -138,11 +137,11 @@ if ($LASTEXITCODE -ne 0) { throw 'doctor failed' }
 Команды ниже используют переменные соответствующего примера установки.
 При переустановке pipx использует записанный источник. Чтобы сменить источник
 CLI, удалите CLI и повторите исходную установку, указав в `Source` новый
-проверенный SHA или подтверждённую версию релиза. Для обновления библиотеки
+проверенный пин версии пакета. Для обновления библиотеки
 задайте проверенный источник в `Source` перед командой обновления. Удаление
 затрагивает пакет. Ключи, конфигурация и пользовательские файлы сохраняются.
 При смене установленного пакета сохраняйте управляемый владельцем профиль
-подписи, ключ в keyring и локальные пары артефактов. Запишите проверенный SHA
+подписи, ключ в keyring и локальные пары артефактов. Запишите версию и SHA исходников
 источника, затем проверьте `--describe` и синтетическое восстановление с тем
 же профилем и ключом после смены. Переустановка пакета не переносит архивы
 и не создаёт резервную копию ключа; не используйте `allonym key create --force`
@@ -179,7 +178,7 @@ if ($LASTEXITCODE -ne 0) { throw 'pipx uninstall failed' }
 <!-- pgw-install-smoke: maintain-library-linux -->
 ```bash
 set -e
-"$VenvPython" -m pip install --upgrade "$Source"
+"$VenvPython" -m pip install --upgrade --index-url https://pypi.org/simple "$Source"
 "$VenvPython" -m pip uninstall --yes allonym
 ```
 
@@ -187,7 +186,7 @@ set -e
 
 <!-- pgw-install-smoke: maintain-library-windows -->
 ```powershell
-& $VenvPython -m pip install --upgrade $Source
+& $VenvPython -m pip install --upgrade --index-url https://pypi.org/simple $Source
 if ($LASTEXITCODE -ne 0) { throw 'pip upgrade failed' }
 & $VenvPython -m pip uninstall --yes allonym
 if ($LASTEXITCODE -ne 0) { throw 'pip uninstall failed' }
@@ -215,18 +214,18 @@ if ($LASTEXITCODE -ne 0) { throw 'pip uninstall failed' }
   NER/proxy/provider extras отсутствуют: см. [DEPENDENCIES](DEPENDENCIES.md).
 
 После установки — [синтетический quickstart](../examples/01_quickstart.py)
-и [examples epic #96](https://github.com/MRDK80/privacy-gateway/issues/96).
+и [examples epic #96](https://github.com/MRDK80/allonym/issues/96).
 Для полного примера checkout examples нужен отдельно: wheel не обещает
 установку repository examples. Ключи создаются только вашим явным действием.
 
 <!-- pgw-section: evidence -->
 ## Evidence
 
-Source SHA выше фиксирует слитый кандидат пакета Allonym из #569. Installation smoke извлекает
+Пин пакета указывает на опубликованную альфа-версию Allonym из #574. Installation smoke извлекает
 эти именованные блоки и исполняет native bash/PowerShell в новых изолированных
 каталогах. Installer network разрешена; doctor использует принятую ограниченную
 read-only capability-проверку. Отдельный artifact smoke #112 проверяет wheel/sdist
-текущего кандидата: source-install smoke их не заменяет. Фактические SHA/jobs и
+текущего кандидата. Установка с PyPI проверяет опубликованный релиз. Фактические SHA/jobs и
 результаты фиксируются в PR и post-merge CI отдельно, успех не предполагается
 до первичного результата.
 

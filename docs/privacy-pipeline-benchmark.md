@@ -1,6 +1,6 @@
 # Privacy pipeline benchmark protocol
 
-This protocol defines a paired comparison between two Privacy Gateway revisions
+This protocol defines a paired comparison between two Allonym revisions
 using project-owned synthetic data. The benchmark runs locally, through the
 [public Library API](LIBRARY_API.md), with a deterministic local stand-in for
 the provider. It measures the registered cases under the

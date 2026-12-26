@@ -3,7 +3,7 @@
 [English](https://github.com/MRDK80/allonym/blob/main/README.md) | [Русский](https://github.com/MRDK80/allonym/blob/main/README.ru.md)
 
 Translation of: README.md  
-Reviewed against commit: babdff181630867101e4e7e6707f64c8587fb1c2
+Reviewed against commit: 13ab55262d7087c94be29d04347cf866b15f71f8
 Translation status: current
 
 Локальный CLI-инструмент и библиотека для безопасной подготовки корпоративных
@@ -83,12 +83,12 @@ Backend выбирается средствами библиотеки `keyring`
 <!-- pgw-section: installation -->
 ## Установка
 
-Для CLI используйте pipx с Python 3.11/3.12. До отдельно подтверждённой PyPI
-публикации устанавливайте проверенный исходный commit, а не одноимённый пакет
-из index. Если pipx уже установлен (Linux с доступным `python3.12`):
+Для CLI используйте pipx с Python 3.11 или 3.12. Первая альфа-версия Allonym
+[`0.6.0a1`](https://pypi.org/project/allonym/0.6.0a1/) доступна на PyPI.
+Если pipx уже установлен (Linux с доступным `python3.12`):
 
 ```bash
-pipx install --python python3.12 "git+https://github.com/MRDK80/allonym.git@d153d442b5c439d7a961275429c19a8aa98a022b"
+pipx install --python python3.12 --index-url https://pypi.org/simple "allonym==0.6.0a1"
 allonym --help
 allonym doctor
 ```
