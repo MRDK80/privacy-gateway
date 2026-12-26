@@ -3,7 +3,7 @@
 [English](README.md) | [Русский](README.ru.md)
 
 Translation of: README.md  
-Reviewed against commit: babdff181630867101e4e7e6707f64c8587fb1c2
+Reviewed against commit: 13ab55262d7087c94be29d04347cf866b15f71f8
 Translation status: current
 
 Раздел содержит воспроизводимые примеры публичного library API. Все
@@ -428,6 +428,6 @@ workspace_clean=True
 ## Запланированные примеры
 
 Дальнейшие сценарии ведутся в epic
-[#96](https://github.com/MRDK80/privacy-gateway/issues/96) и добавляются
+[#96](https://github.com/MRDK80/allonym/issues/96) и добавляются
 отдельными задачами. Запланированных сценариев без файла в каталоге
 на текущий момент нет.

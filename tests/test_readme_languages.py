@@ -39,10 +39,12 @@ def test_readme_examples_and_installation_pin_stay_in_sync() -> None:
     installation = (ROOT / "docs/INSTALLATION.md").read_text(encoding="utf-8")
     for text in (english, russian):
         pin = re.search(
-            r"git\+https://github.com/MRDK80/allonym.git@[0-9a-f]{40}", text
+            r'pipx install .* "(allonym==[0-9]+\.[0-9]+\.[0-9]+'
+            r'(?:(?:a|b|rc)[0-9]+)?)"',
+            text,
         )
         assert pin is not None
-        assert pin.group() in installation
+        assert pin.group(1) in installation
     for language in ("python", "text", "bash"):
         def blocks(text: str) -> list[list[str]]:
             return [

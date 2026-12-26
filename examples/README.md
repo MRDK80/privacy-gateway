@@ -292,5 +292,5 @@ is cleaned. See the [supported fields and limits](../docs/detection.md#financial
 
 ## Further examples
 
-[Epic #96](https://github.com/MRDK80/privacy-gateway/issues/96) tracks examples.
+[Epic #96](https://github.com/MRDK80/allonym/issues/96) tracks examples.
 No currently planned scenario is represented as delivered without its file.

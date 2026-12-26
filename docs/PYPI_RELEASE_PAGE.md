@@ -20,12 +20,11 @@ retaining containment, private-file, symlink, encoding and anchor checks. It doe
 not establish remote availability or semantic translation equivalence. Other
 paired guides retain directory-relative links.
 
-The Allonym documents must reach main through a separately approved roadmap
-merge before release-facing links can be declared current on main. The
-source-install commands must be pinned to the checked Allonym source commit;
-README and INSTALLATION pins and both language versions stay synchronized.
-The former #122 integration pin documents the pre-rename package and must not
-be presented as an Allonym installation.
+The [first Allonym alpha](https://pypi.org/project/allonym/0.6.0a1/) is live.
+Keep the exact package version in README and INSTALLATION synchronized across
+both languages. Release-facing link changes go through the project's approved
+roadmap merge. A published PyPI page displays the description embedded in that
+release's distribution metadata.
 
 ## Artifact and rendering verification
 

@@ -1,7 +1,7 @@
 # Contributing
 
 This document is the mandatory canonical Definition of Done for people and coding
-agents working on Privacy Gateway. [AGENTS.md](AGENTS.md) is the short agent policy;
+agents working on Allonym. [AGENTS.md](AGENTS.md) is the short agent policy;
 [the PR template](.github/pull_request_template.md) is the operational checklist.
 If wording differs, this document takes precedence. Existing repository/owner
 security and approval requirements remain binding.

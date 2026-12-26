@@ -1,7 +1,7 @@
 # AGENTS.md
 
 Обязательная краткая policy для coding agents во всём репозитории
-`privacy-gateway`. Полный процесс разработки и Definition of Done находятся в
+`Allonym`. Полный процесс разработки и Definition of Done находятся в
 [`CONTRIBUTING.md`](CONTRIBUTING.md); при расхождении приоритет у него.
 
 ## Назначение и trust boundary
