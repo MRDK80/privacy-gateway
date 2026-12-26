@@ -77,7 +77,7 @@ The #121 security migration also registers `SECURITY.md`, `docs/SECURITY.md`,
 
 ## Package-index root links — #126
 
-Only exact HTTPS `github.com/MRDK80/privacy-gateway/blob/main/` links are mapped
+Only exact HTTPS `github.com/MRDK80/allonym/blob/main/` links are mapped
 to repository-root files for the same path/private/symlink/encoding/anchor checks.
 Queries on these repository links fail. Root README language switches may use
 this exact absolute base; other pairs retain the relative switch. Other external

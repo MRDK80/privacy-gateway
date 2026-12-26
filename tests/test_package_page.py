@@ -10,7 +10,7 @@ import pytest
 from tools import check_doc_languages as checker
 
 ROOT = Path(__file__).resolve().parents[1]
-PREFIX = "https://github.com/MRDK80/privacy-gateway/blob/main/"
+PREFIX = "https://github.com/MRDK80/allonym/blob/main/"
 
 
 def test_canonical_package_page_has_absolute_repository_links_and_scope() -> None:
@@ -80,11 +80,12 @@ def test_official_main_link_rejects_symlink(tmp_path: Path) -> None:
     "prefix",
     [
         PREFIX,
-        "http://github.com/MRDK80/privacy-gateway/blob/main/",
-        "https://github.com.example.invalid/MRDK80/privacy-gateway/blob/main/",
-        "https://user@github.com/MRDK80/privacy-gateway/blob/main/",
-        "https://github.com:443/MRDK80/privacy-gateway/blob/main/",
-        "https://github.com/MRDK80/privacy-gateway/blob/other/",
+        "https://github.com/MRDK80/privacy-gateway/blob/main/",
+        "http://github.com/MRDK80/allonym/blob/main/",
+        "https://github.com.example.invalid/MRDK80/allonym/blob/main/",
+        "https://user@github.com/MRDK80/allonym/blob/main/",
+        "https://github.com:443/MRDK80/allonym/blob/main/",
+        "https://github.com/MRDK80/allonym/blob/other/",
     ],
 )
 def test_absolute_root_switch_accepts_only_exact_official_base(

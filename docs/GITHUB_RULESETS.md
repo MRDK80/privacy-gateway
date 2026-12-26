@@ -1,7 +1,7 @@
 # GitHub repository rulesets
 
 This document records the enforced branch policy for the public
-`MRDK80/privacy-gateway` repository.
+`MRDK80/allonym` repository.
 
 ## Branch model
 

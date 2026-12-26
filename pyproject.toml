@@ -43,10 +43,10 @@ dev = [
 ]
 
 [project.urls]
-Repository = "https://github.com/MRDK80/privacy-gateway"
-Documentation = "https://github.com/MRDK80/privacy-gateway/blob/main/README.md"
-Issues = "https://github.com/MRDK80/privacy-gateway/issues"
-Changelog = "https://github.com/MRDK80/privacy-gateway/blob/main/CHANGELOG.md"
+Repository = "https://github.com/MRDK80/allonym"
+Documentation = "https://github.com/MRDK80/allonym/blob/main/README.md"
+Issues = "https://github.com/MRDK80/allonym/issues"
+Changelog = "https://github.com/MRDK80/allonym/blob/main/CHANGELOG.md"
 
 [project.scripts]
 allonym = "allonym.bootstrap:main"

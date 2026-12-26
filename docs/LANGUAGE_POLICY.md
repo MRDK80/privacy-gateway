@@ -161,7 +161,7 @@ it does not translate detector data, caller values or out-of-scope Library error
 ## Package-index root README exception — #126
 
 The root README pair uses absolute links under the exact official
-`https://github.com/MRDK80/privacy-gateway/blob/main/` base for package-index
+`https://github.com/MRDK80/allonym/blob/main/` base for package-index
 rendering. This narrow exception replaces directory-relative links only for the
 root package page; other guides keep relative language switches. Offline checks
 validate the official target against local files/anchors, not remote main
