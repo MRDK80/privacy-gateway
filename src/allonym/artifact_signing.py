@@ -22,10 +22,16 @@ SIGNED_ROUTE_VERSION = "2.0"
 SIGNED_JSON_ROUTE_VERSION = "2.1"
 SIGNED_YAML_ROUTE_VERSION = "2.2"
 SIGNED_CSV_ROUTE_VERSION = "2.3"
+SIGNED_TSV_ROUTE_VERSION = "2.4"
 STRUCTURED_ROUTE_FORMATS: dict[str, StructuredFormat] = {
     SIGNED_JSON_ROUTE_VERSION: "json",
     SIGNED_YAML_ROUTE_VERSION: "yaml",
     SIGNED_CSV_ROUTE_VERSION: "csv",
+    SIGNED_TSV_ROUTE_VERSION: "tsv",
+}
+TABLE_ROUTE_DIGEST_FIELDS: dict[StructuredFormat, str] = {
+    "csv": "csv_table_sha256",
+    "tsv": "tsv_table_sha256",
 }
 _HEADER_PREFIX = b"PGWS\x01"
 _DOMAIN = b"PrivacyGateway/route-manifest-signature\x00"
@@ -90,12 +96,11 @@ def read_signed_route(keys: SigningKeys, route_path: Path) -> dict[str, Any]:
         if not isinstance(version, str):
             raise ValueError
         document_format = data.get("document_format")
+        signed_format = STRUCTURED_ROUTE_FORMATS.get(version)
         if version == SIGNED_ROUTE_VERSION:
             if document_format in STRUCTURED_ROUTE_FORMATS.values():
                 raise ValueError
-        elif version not in STRUCTURED_ROUTE_FORMATS or (
-            document_format != STRUCTURED_ROUTE_FORMATS[version]
-        ):
+        elif signed_format is None or document_format != signed_format:
             raise ValueError
         if data.get("status") != "OK" or not isinstance(data.get("manifest_path"), str):
             raise ValueError
@@ -107,8 +112,8 @@ def read_signed_route(keys: SigningKeys, route_path: Path) -> dict[str, Any]:
             or not re.fullmatch(r"[a-f0-9]{64}", data["manifest_sha256"])
         ):
             raise ValueError
-        if version == SIGNED_CSV_ROUTE_VERSION:
-            table_hash = data.get("csv_table_sha256")
+        if signed_format is not None and signed_format in TABLE_ROUTE_DIGEST_FIELDS:
+            table_hash = data.get(TABLE_ROUTE_DIGEST_FIELDS[signed_format])
             if not isinstance(table_hash, str) or not re.fullmatch(
                 r"[a-f0-9]{64}", table_hash
             ):
