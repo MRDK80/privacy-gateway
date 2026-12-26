@@ -1562,3 +1562,9 @@ separate decision.
 Accepted for implementation. The explicit CSV mode binds the protected
 table to its signed local route and restores equivalent decoded cells in
 order. See [ADR-596](ADR-596-strict-csv.md).
+
+## ADR-597. Strict TSV round trip
+
+Accepted for implementation. Explicit TSV uses an unquoted tab-separated
+grammar and the shared table protection and strict signed round trip.
+See [ADR-597](ADR-597-strict-tsv.md).
