@@ -50,10 +50,10 @@ from allonym.detector import (
     covers_span,
     detect_entities,
     detect_with_model_spans,
-    has_conflicting_person_label,
+    has_conflicting_value_label,
     has_private_document_context,
     load_config,
-    private_person_findings,
+    private_value_findings,
     supplemental_masks,
 )
 from allonym.financial import FINANCIAL_TYPES
@@ -334,29 +334,29 @@ def prepare_pipeline(
     )
 
 
-def _replace_person_spans(
-    entities: list[DetectedEntity], people: list[DetectedEntity]
+def _replace_private_spans(
+    entities: list[DetectedEntity], private_values: list[DetectedEntity]
 ) -> list[DetectedEntity] | None:
     """Replace contained findings, refusing overlaps that cross a private value."""
     remaining = iter(entities)
     current = next(remaining, None)
     merged = []
-    for person in people:
-        while current is not None and current.end <= person.start:
+    for value in private_values:
+        while current is not None and current.end <= value.start:
             merged.append(current)
             current = next(remaining, None)
-        while current is not None and current.start < person.end:
+        while current is not None and current.start < value.end:
             if (
-                current.start < person.start
-                or current.end > person.end
+                current.start < value.start
+                or current.end > value.end
                 or (
                     current.source == "context"
-                    and current.entity_type != EntityType.PERSON
+                    and current.entity_type != value.entity_type
                 )
             ):
                 return None
             current = next(remaining, None)
-        merged.append(person)
+        merged.append(value)
     if current is not None:
         merged.append(current)
     merged.extend(remaining)
@@ -369,7 +369,7 @@ def _protect_text(
     # --- Детектор ---
     blocked_types = frozenset(routing_cfg.block_unconditionally)
     allowed_types = frozenset(routing_cfg.tokenize_types)
-    people = private_person_findings(text)
+    private_values = private_value_findings(text)
     financial_validation = None
     financial_overlap = None
     if detector_cfg.financial_identifiers:
@@ -380,12 +380,12 @@ def _protect_text(
         financial_overlap = FinancialOverlap(blocked_types)
     model_spans: set[tuple[int, int, str]] = set()
     supplemental: dict[tuple[int, int, str], float] = {}
-    if people:
-        # Validate the existing plan before a whole-value PERSON token can
+    if private_values:
+        # Validate the existing plan before a whole-value context token can
         # conceal a secret, a blocked finding, or an independent validation failure.
         entities, model_spans = detect_with_model_spans(
             text, detector_cfg, supplemental, financial_overlap=financial_overlap,
-            include_private_person=False,
+            include_private_values=False,
         )
     elif detector_cfg.ner_model_dir is None:
         if financial_overlap is None:
@@ -523,25 +523,31 @@ def _protect_text(
             message="Financial field validation blocked preparation.",
         )
 
-    if people and validation.status == ProcessingStatus.OK:
-        if EntityType.PERSON in blocked_types or EntityType.PERSON not in allowed_types:
-            return PipelineResult(
-                status=ProcessingStatus.BLOCKED,
-                message="Routing policy does not allow a private person token.",
-            )
-        protected_entities = _replace_person_spans(entities_to_tokenize, people)
-        if protected_entities is None or any(
-            has_conflicting_person_label(text[item.start:item.end]) for item in people
+    if private_values and validation.status == ProcessingStatus.OK:
+        if any(
+            item.entity_type in blocked_types or item.entity_type not in allowed_types
+            for item in private_values
         ):
             return PipelineResult(
                 status=ProcessingStatus.BLOCKED,
-                message="Conflicting marks prevent protection of a private person.",
+                message="Routing policy does not allow the marked private value.",
+            )
+        protected_entities = _replace_private_spans(
+            entities_to_tokenize, private_values
+        )
+        if protected_entities is None or any(
+            has_conflicting_value_label(text[item.start:item.end], item.entity_type)
+            for item in private_values
+        ):
+            return PipelineResult(
+                status=ProcessingStatus.BLOCKED,
+                message="Conflicting marks prevent protection of a private value.",
             )
         entities_to_tokenize = protected_entities
         tokenized_text, token_records = tokenize(
             text, entities_to_tokenize,
             strategy=PerDocumentStrategy(
-                frozenset((item.start, item.end) for item in [*masks, *people])
+                frozenset((item.start, item.end) for item in [*masks, *private_values])
             ),
         )
         validation = validate(
@@ -586,5 +592,6 @@ def _protect_text(
         for r in token_records
     ]
     return ProtectedContent(
-        tokenized_text, token_records, manifest_values, len(entities) + len(people)
+        tokenized_text, token_records, manifest_values,
+        len(entities) + len(private_values),
     )

@@ -49,7 +49,7 @@ def test_text_document_stops_at_blank_line() -> None:
 
 
 @pytest.mark.parametrize(
-    "label", ("Public tutorial", "Публичный пример", "Private metric")
+    "label", ("Public tutorial", "Публичный пример", "Metric")
 )
 def test_public_or_other_context_does_not_protect_document_shape(label: str) -> None:
     text = f"{label}: ДГ-А-14."

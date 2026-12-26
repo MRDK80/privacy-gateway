@@ -113,7 +113,7 @@ class _Protection:
             proposals,
             financial_overlap=constraints,
             structured_financial=financial,
-            include_private_person=False,
+            include_private_values=False,
         )
         if constraints.has_blocked_candidate or any(
             label in self.denied for _, _, label in model_spans | proposals.keys()
@@ -177,26 +177,27 @@ class _Protection:
             # inside the scalar cannot be hidden by this whole-value token.
             entities = [detector.document_entity(text, 0, len(text))]
             masks = []
-        private_person = (
-            text
-            and path
-            and isinstance(path[-1], str)
-            and detector.is_private_person_field(path[-1])
+        private_type = (
+            detector.private_field_type(path[-1])
+            if text and path and isinstance(path[-1], str)
+            else None
         )
-        if private_person:
-            if EntityType.PERSON.value in self.denied:
+        if private_type is not None:
+            if private_type.value in self.denied:
                 raise ProtectionError(
-                    f"A {self.label} private person is blocked by routing."
+                    f"A {self.label} private value is blocked by routing."
                 )
-            if detector.has_conflicting_person_label(text):
+            if detector.has_conflicting_value_label(text, private_type):
                 raise ProtectionError(
-                    f"A {self.label} private person has conflicting marks."
+                    f"A {self.label} private value has conflicting marks."
                 )
             # Preserve the existing plan's independent check before replacing
             # all of the scalar with a single context token.
             proposed, _ = tokenize(text, entities)
             self.verify_scalar(proposed)
-            entities = [detector.person_entity(text, 0, len(text))]
+            entities = [
+                detector.explicit_value_entity(text, 0, len(text), private_type)
+            ]
             masks = []
         if not entities and not masks:
             return text
@@ -207,7 +208,7 @@ class _Protection:
                 proposed, _ = tokenize(text, entities)
                 self.verify_scalar(proposed)
                 entities = sorted([*entities, *masks], key=lambda item: item.start)
-            type_specific = entities if private_person else masks
+            type_specific = entities if private_type is not None else masks
             self.strategy.set_supplemental_spans(
                 frozenset((item.start, item.end) for item in type_specific)
             )
@@ -258,10 +259,10 @@ class _Protection:
                     )
                 if (
                     not isinstance(child, str)
-                    and detector.is_private_person_field(name)
+                    and detector.private_field_type(name) is not None
                 ):
                     raise ProtectionError(
-                        f"A {self.label} private person must be a string."
+                        f"A {self.label} private value must be a string."
                     )
                 spans = tuple(context.entities.get(name, ())) if context else ()
                 protected[name] = self.protect(child, (*path, name), spans)

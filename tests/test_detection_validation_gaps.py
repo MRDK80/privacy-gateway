@@ -13,10 +13,7 @@ from allonym.routing import RoutingConfig
     ("kind", "value"),
     (
         ("DICTIONARY_OOV", "Вымышленная Смирнова"),
-        pytest.param(
-            "METRIC", "12,5 %",
-            marks=pytest.mark.xfail(reason="issue 516: metric policy pending"),
-        ),
+        ("METRIC", "12,5 %"),
         ("DOCUMENT", "ДГ-А-14"),
         pytest.param(
             "DURATION", "17 дней",
@@ -28,9 +25,11 @@ def test_positive_value_cannot_leave_in_protected_text(
     language: str, kind: str, value: str
 ) -> None:
     prefix = "Секретный" if language == "RU" else "Private"
-    label = {"DOCUMENT": "internal contract", "DICTIONARY_OOV": "internal person"}.get(
-        kind, kind
-    )
+    label = {
+        "DOCUMENT": "internal contract",
+        "DICTIONARY_OOV": "internal person",
+        "METRIC": "internal conversion",
+    }.get(kind, kind)
     text = f"{prefix} {label}: {value}."
     config = DetectorConfig(
         dictionary={
