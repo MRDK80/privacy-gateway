@@ -50,7 +50,7 @@ def __dir__() -> list[str]:
     return sorted(set(globals()) | _FACADE_EXPORTS)
 
 
-__version__ = "0.6.0a1"
+__version__ = "0.6.0"
 
 __all__ = [
     "ConfigurationError",

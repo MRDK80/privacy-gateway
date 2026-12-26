@@ -26,8 +26,8 @@ Translation status: current
 
 Реализованы этапы Э1–Э8 и стабильный библиотечный API: локальная детекция,
 псевдонимизация, подготовка артефактов, независимая валидация, строгое
-восстановление ответа и управление ключом. Пакет объявлен как
-`Development Status :: 3 - Alpha`. История изменений — в
+восстановление ответа и управление ключом. Метаданные версии `0.6.0` указывают
+`Development Status :: 4 - Beta`. История изменений — в
 [`CHANGELOG.md`](https://github.com/MRDK80/allonym/blob/main/CHANGELOG.md).
 
 <!-- pgw-section: protection-boundary -->
@@ -163,7 +163,8 @@ workspace_clean=True
 
 ```bash
 allonym prepare --signing-profile ./signing-profile input.txt --out ./pgw_out
-# передать содержимое ./pgw_out/prompt.txt во внешнюю модель,
+# Вручную проверьте весь ./pgw_out/prompt.txt перед отправкой внешней модели.
+# Передайте только проверенный текст,
 # ответ сохранить в llm_reply.txt
 allonym restore --signing-profile ./signing-profile llm_reply.txt --route ./pgw_out/route.json --out restored.txt
 ```
@@ -205,6 +206,7 @@ from allonym import GatewayConfig, PrivacyGateway
 gateway = PrivacyGateway(GatewayConfig(signing_profile_dir=Path("signing-profile")))
 
 prepared = gateway.prepare(text, correlation_id="req-1")
+# Вручную проверьте весь prepared.text. Продолжайте только если его можно отправить.
 response_text = external_processor(prepared.text)
 restored = gateway.restore(response_text, context=prepared.context)
 
