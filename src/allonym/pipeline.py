@@ -50,8 +50,10 @@ from allonym.detector import (
     covers_span,
     detect_entities,
     detect_with_model_spans,
+    has_conflicting_person_label,
     has_private_document_context,
     load_config,
+    private_person_findings,
     supplemental_masks,
 )
 from allonym.financial import FINANCIAL_TYPES
@@ -68,6 +70,7 @@ from allonym.keystore import (
 from allonym.manifest import build_manifest, serialize_manifest
 from allonym.models import (
     ConfigurationError,
+    DetectedEntity,
     EntityType,
     InputError,
     ProcessingStatus,
@@ -331,12 +334,42 @@ def prepare_pipeline(
     )
 
 
+def _replace_person_spans(
+    entities: list[DetectedEntity], people: list[DetectedEntity]
+) -> list[DetectedEntity] | None:
+    """Replace contained findings, refusing overlaps that cross a private value."""
+    remaining = iter(entities)
+    current = next(remaining, None)
+    merged = []
+    for person in people:
+        while current is not None and current.end <= person.start:
+            merged.append(current)
+            current = next(remaining, None)
+        while current is not None and current.start < person.end:
+            if (
+                current.start < person.start
+                or current.end > person.end
+                or (
+                    current.source == "context"
+                    and current.entity_type != EntityType.PERSON
+                )
+            ):
+                return None
+            current = next(remaining, None)
+        merged.append(person)
+    if current is not None:
+        merged.append(current)
+    merged.extend(remaining)
+    return merged
+
+
 def _protect_text(
     text: str, detector_cfg: DetectorConfig, routing_cfg: RoutingConfig
 ) -> ProtectedContent | PipelineResult:
     # --- Детектор ---
     blocked_types = frozenset(routing_cfg.block_unconditionally)
     allowed_types = frozenset(routing_cfg.tokenize_types)
+    people = private_person_findings(text)
     financial_validation = None
     financial_overlap = None
     if detector_cfg.financial_identifiers:
@@ -347,7 +380,14 @@ def _protect_text(
         financial_overlap = FinancialOverlap(blocked_types)
     model_spans: set[tuple[int, int, str]] = set()
     supplemental: dict[tuple[int, int, str], float] = {}
-    if detector_cfg.ner_model_dir is None:
+    if people:
+        # Validate the existing plan before a whole-value PERSON token can
+        # conceal a secret, a blocked finding, or an independent validation failure.
+        entities, model_spans = detect_with_model_spans(
+            text, detector_cfg, supplemental, financial_overlap=financial_overlap,
+            include_private_person=False,
+        )
+    elif detector_cfg.ner_model_dir is None:
         if financial_overlap is None:
             entities = detect_entities(text, detector_cfg)
         else:
@@ -483,6 +523,38 @@ def _protect_text(
             message="Financial field validation blocked preparation.",
         )
 
+    if people and validation.status == ProcessingStatus.OK:
+        if EntityType.PERSON in blocked_types or EntityType.PERSON not in allowed_types:
+            return PipelineResult(
+                status=ProcessingStatus.BLOCKED,
+                message="Routing policy does not allow a private person token.",
+            )
+        protected_entities = _replace_person_spans(entities_to_tokenize, people)
+        if protected_entities is None or any(
+            has_conflicting_person_label(text[item.start:item.end]) for item in people
+        ):
+            return PipelineResult(
+                status=ProcessingStatus.BLOCKED,
+                message="Conflicting marks prevent protection of a private person.",
+            )
+        entities_to_tokenize = protected_entities
+        tokenized_text, token_records = tokenize(
+            text, entities_to_tokenize,
+            strategy=PerDocumentStrategy(
+                frozenset((item.start, item.end) for item in [*masks, *people])
+            ),
+        )
+        validation = validate(
+            tokenized_text, financial_identifiers=detector_cfg.financial_identifiers
+        )
+        if financial_validation is not None and not financial_validation.accepts(
+            tokenized_text, token_records
+        ):
+            return PipelineResult(
+                status=ProcessingStatus.BLOCKED,
+                message="Financial field validation blocked preparation.",
+            )
+
     if validation.status != ProcessingStatus.OK:
         findings_summary = _safe_findings_summary(validation.findings)
         status_word = validation.status.value
@@ -514,5 +586,5 @@ def _protect_text(
         for r in token_records
     ]
     return ProtectedContent(
-        tokenized_text, token_records, manifest_values, len(entities)
+        tokenized_text, token_records, manifest_values, len(entities) + len(people)
     )
