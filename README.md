@@ -15,8 +15,8 @@ on the local system.
 
 The local detection, pseudonymization, artifact preparation, independent
 validation, strict response restoration and key-management stages are implemented,
-along with a stable library API. Package metadata declares
-`Development Status :: 3 - Alpha`. See the [changelog](https://github.com/MRDK80/allonym/blob/main/CHANGELOG.md).
+along with a stable library API. The `0.6.0` source declares
+`Development Status :: 4 - Beta`. See the [changelog](https://github.com/MRDK80/allonym/blob/main/CHANGELOG.md).
 
 This English entry point is part of an ongoing documentation migration. Linked
 guides may still be in Russian. CLI text follows the approved English default;
@@ -155,7 +155,8 @@ A minimal end-to-end flow:
 
 ```bash
 allonym prepare --signing-profile ./signing-profile input.txt --out ./pgw_out
-# Send only ./pgw_out/prompt.txt to the external model.
+# Manually review the full ./pgw_out/prompt.txt before sending it to the external model.
+# Send only the reviewed prompt.
 # Save the response as llm_reply.txt.
 allonym restore --signing-profile ./signing-profile llm_reply.txt --route ./pgw_out/route.json --out restored.txt
 ```
@@ -193,6 +194,7 @@ from allonym import GatewayConfig, PrivacyGateway
 gateway = PrivacyGateway(GatewayConfig(signing_profile_dir=Path("signing-profile")))
 
 prepared = gateway.prepare(text, correlation_id="req-1")
+# Manually review all of prepared.text. Proceed only if it is safe to share.
 response_text = external_processor(prepared.text)
 restored = gateway.restore(response_text, context=prepared.context)
 
