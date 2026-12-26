@@ -40,6 +40,7 @@ from typing import Any
 from allonym.artifact_signing import (
     SIGNED_ROUTE_VERSION,
     STRUCTURED_ROUTE_FORMATS,
+    TABLE_ROUTE_DIGEST_FIELDS,
     sign_route,
     signature_path,
     signing_profile,
@@ -310,10 +311,11 @@ def prepare_pipeline(
             if mode == document_format
         )
         route_data["document_format"] = document_format
-    if document_format == "csv":
-        route_data["csv_table_sha256"] = hashlib.sha256(
-            content.text.encode("utf-8")
-        ).hexdigest()
+        digest_field = TABLE_ROUTE_DIGEST_FIELDS.get(document_format)
+        if digest_field is not None:
+            route_data[digest_field] = hashlib.sha256(
+                content.text.encode("utf-8")
+            ).hexdigest()
     route = json.dumps(route_data, ensure_ascii=False, indent=2).encode("utf-8")
     sidecar = sign_route(keys, route)
     # The route remains the completion marker. Publish only the owned snapshots.

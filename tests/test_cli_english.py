@@ -51,7 +51,7 @@ def test_catalog_machine_fields_preserve_pretranslation_baseline(
         argument for argument in prepare["arguments"]
         if argument["option_strings"] == ["--input-format"]
     )
-    assert selector["choices"] == ["csv", "json", "text", "yaml"]
+    assert selector["choices"] == ["csv", "json", "text", "tsv", "yaml"]
     assert selector["default"] is None
     prepare["arguments"].remove(selector)
     # ADR-594 adds a separate human-only command.
