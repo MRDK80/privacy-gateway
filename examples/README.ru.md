@@ -3,7 +3,7 @@
 [English](README.md) | [Русский](README.ru.md)
 
 Translation of: README.md  
-Reviewed against commit: babdff181630867101e4e7e6707f64c8587fb1c2
+Reviewed against commit: 13ab55262d7087c94be29d04347cf866b15f71f8
 Translation status: current
 
 Раздел содержит воспроизводимые примеры публичного library API. Все
