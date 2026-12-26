@@ -225,11 +225,66 @@ _PRIVATE_DOCUMENT_LABEL = re.compile(
 _PRIVATE_DOCUMENT_FIELDS = frozenset(
     {"private_doc", "internal_doc", "секретный_док", "внутр_док"}
 )
+_PRIVATE_PERSON_LABEL = re.compile(
+    r"^[ \t]*(?:(?ai:private internal person)|"
+    r"(?i:секретный) (?ai:internal person)|"
+    r"(?i:частное лицо|конфиденциальное лицо)):[ \t]*",
+)
+_PRIVATE_PERSON_FIELDS = frozenset(
+    {"private_person", "internal_person", "секретное_лицо", "внутр_лицо"}
+)
+_CONFLICTING_PERSON_LABEL = re.compile(
+    r"^[ \t]*(?:public (?:example|tutorial)|"
+    r"private (?:internal conversion|metric|internal response time|duration)|"
+    r"секретный internal (?:conversion|response time)|"
+    r"внутренний показатель|внутренний срок реакции):",
+    re.IGNORECASE,
+)
 
 
 def is_private_document_field(name: str) -> bool:
     """Whether one structured member explicitly marks a private document."""
     return name.casefold() in _PRIVATE_DOCUMENT_FIELDS
+
+
+def is_private_person_field(name: str) -> bool:
+    """Whether one structured member explicitly marks a private person."""
+    return name.casefold() in _PRIVATE_PERSON_FIELDS
+
+
+def has_conflicting_person_label(value: str) -> bool:
+    """Check only the marked value for a conflicting explicit label."""
+    return any(
+        _CONFLICTING_PERSON_LABEL.match(line) or _PRIVATE_DOCUMENT_LABEL.match(line)
+        for line in value.splitlines()
+    )
+
+
+def person_entity(text: str, start: int, end: int) -> DetectedEntity:
+    """Create one whole-value PERSON finding from explicit context."""
+    return DetectedEntity(
+        entity_type=EntityType.PERSON,
+        start=start,
+        end=end,
+        confidence=DetectionConfidence.HIGH,
+        source="context",
+        fingerprint=_safe_fingerprint(text[start:end]),
+    )
+
+
+def private_person_findings(text: str) -> list[DetectedEntity]:
+    """Find single-line values introduced by an explicit private-person label."""
+    findings: list[DetectedEntity] = []
+    offset = 0
+    for line in text.splitlines(keepends=True):
+        body = line.rstrip("\r\n\v\f\x1c\x1d\x1e\x85\u2028\u2029")
+        match = _PRIVATE_PERSON_LABEL.match(body)
+        if match is not None:
+            end = len(body.rstrip(" \t").removesuffix(".").rstrip(" \t"))
+            if match.end() < end:
+                findings.append(person_entity(text, offset + match.end(), offset + end))
+        offset += len(line)
+    return findings
 
 
 def document_entity(text: str, start: int, end: int) -> DetectedEntity:
@@ -560,12 +615,26 @@ def detect_with_model_spans(
     *,
     financial_overlap: FinancialOverlap | None = None,
     structured_financial: tuple[DetectedEntity, ...] = (),
+    include_private_person: bool = True,
 ) -> tuple[list[DetectedEntity], set[tuple[int, int, str]]]:
     """Return the findings and pre-merge model spans for coverage checks."""
     candidates: list[_Candidate] = []
     candidates.extend(_collect_regex_candidates(text, config.enabled_regex_types))
     candidates.extend(_collect_dictionary_candidates(text, config.dictionary))
     candidates.extend(_collect_document_candidates(text))
+    if include_private_person:
+        candidates.extend(
+            _Candidate(
+                finding.entity_type,
+                finding.start,
+                finding.end,
+                finding.confidence,
+                finding.source,
+                text[finding.start:finding.end],
+                priority=1,
+            )
+            for finding in private_person_findings(text)
+        )
     if financial_overlap is not None:
         if financial_overlap.required_spans is not None:
             financial_overlap.required_spans.update(
