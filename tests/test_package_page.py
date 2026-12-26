@@ -20,7 +20,7 @@ def test_canonical_package_page_has_absolute_repository_links_and_scope() -> Non
     assert links
     assert all(urlsplit(link).scheme == "https" for link in links)
     assert "individual users and small teams" in text
-    assert "only declared optional extra is `dev`" in text
+    assert "The optional `ocr` extra" in text
     assert "not guaranteed anonymization" in text
     assert "False negatives" in text
 

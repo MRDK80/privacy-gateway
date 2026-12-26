@@ -95,6 +95,7 @@ def test_catalog_commands_match_parser(
         "key rotate",
         "key status",
         "prepare",
+        "prepare-image",
         "restore",
     }
 
@@ -420,6 +421,7 @@ _LEAF_COMMAND_ARGV: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("doctor", ("doctor", "--unexpected")),
     ("prepare", ("prepare", "--unexpected")),
     ("restore", ("restore", "--unexpected")),
+    ("prepare-image", ("prepare-image", "--unexpected")),
     ("key create", ("key", "create", "--unexpected")),
     ("key status", ("key", "status", "--unexpected")),
     ("key rotate", ("key", "rotate", "--unexpected")),

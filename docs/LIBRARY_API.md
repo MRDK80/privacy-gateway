@@ -83,6 +83,15 @@ decision status. Policy refusals use the usual decision statuses. Invalid
 YAML responses raise `RestoreError`. The CLI exposes the same explicit format
 through its command catalog.
 
+## Local image input
+
+`PrivacyGateway.prepare_image` accepts a single local PNG/JPEG and an explicit
+`ImageOCRConfig` and review callback. It performs local recognition and returns
+the existing `PreparedPayload` only after a trusted reviewer confirms the
+complete image transcript. The callback's `ImageReview` is sensitive and local.
+Review the protected text before handoff. See [local image OCR](image-ocr.md)
+for configuration, refusal conditions and the review contract.
+
 ## Immutable models
 
 | Model | Fields | Purpose |

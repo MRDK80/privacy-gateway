@@ -22,7 +22,8 @@ def test_base_dependencies_and_extras_match_installation_contract() -> None:
         "keyring>=25",
         "PyYAML>=6",
     ]
-    assert set(project["optional-dependencies"]) == {"dev"}
+    assert set(project["optional-dependencies"]) == {"dev", "ocr"}
+    assert project["optional-dependencies"]["ocr"] == ["Pillow==13.0.0"]
     assert config["build-system"]["requires"] == ["setuptools>=77.0.3", "wheel"]
     assert project["scripts"] == {
         "allonym": "allonym.bootstrap:main",
@@ -59,7 +60,7 @@ def test_public_import_and_help_do_not_load_optional_tools(tmp_path: Path) -> No
         forbidden = {
             "pytest", "pytest_cov", "ruff", "mypy", "pre_commit", "detect_secrets",
             "spacy", "transformers", "torch", "fastapi", "uvicorn",
-            "openai", "anthropic",
+            "openai", "anthropic", "PIL", "tkinter",
         }
 
         class RejectOptional(importlib.abc.MetaPathFinder):

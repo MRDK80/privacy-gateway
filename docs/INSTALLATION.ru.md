@@ -210,7 +210,8 @@ if ($LASTEXITCODE -ne 0) { throw 'pip uninstall failed' }
 - Unsupported Python: установите 3.11/3.12 и создайте новое окружение, не
   меняя системные пакеты. Причина missing-dependency FAILURE выясняется по
   состоянию выбранного окружения; не отключайте TLS или security controls.
-- Единственный extra — `dev`, только для разработки по CONTRIBUTING.
+- Дополнение `dev` предназначено для разработки, `ocr` — для
+  [локальной проверки изображений](image-ocr.md).
   NER/proxy/provider extras отсутствуют: см. [DEPENDENCIES](DEPENDENCIES.md).
 
 После установки — [синтетический quickstart](../examples/01_quickstart.py)
