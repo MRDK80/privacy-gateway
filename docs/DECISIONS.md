@@ -1537,6 +1537,12 @@ Implementation is tracked in [#439](https://github.com/MRDK80/privacy-gateway/is
 resource limits, signed route binding and semantic restoration.
 Implementation is tracked in [#441](https://github.com/MRDK80/privacy-gateway/issues/441).
 
+## ADR-556. Explicit context for three residual private values
+
+[ADR-556](ADR-556-contextual-residual-protection.md) records the approved
+RU/EN labels and structured fields for an explicitly private person, metric,
+or duration, including refusal rules and frozen-matrix acceptance criteria.
+
 ## ADR-568. Allonym identity and compatibility migration
 
 [ADR-568](ADR-568-allonym-identity-migration.md) records the owner-accepted
