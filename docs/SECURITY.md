@@ -243,7 +243,7 @@ synthetic values such as `user@example.com`, `192.0.2.10`, `2001:db8::1`,
 
 ## Reporting vulnerabilities
 
-Report vulnerabilities privately through [GitHub private vulnerability reporting](https://github.com/MRDK80/privacy-gateway/security/advisories/new). Do not include sensitive details in public issues.
+Report vulnerabilities privately through [GitHub private vulnerability reporting](https://github.com/MRDK80/allonym/security/advisories/new). Do not include sensitive details in public issues.
 
 ## Manifest publication
 

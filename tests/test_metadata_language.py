@@ -30,7 +30,7 @@ def test_package_language_metadata_preserves_identity_and_support() -> None:
         "Repository", "Documentation", "Issues", "Changelog"
     }
     assert all(
-        url.startswith("https://github.com/MRDK80/privacy-gateway")
+        url.startswith("https://github.com/MRDK80/allonym")
         for url in project["urls"].values()
     )
 

@@ -34,8 +34,8 @@ REQUIRED_PAIRS: dict[str, tuple[str, ...]] = {
         "catalog",
     ),
 }
-OFFICIAL_MAIN = "https://github.com/MRDK80/privacy-gateway/blob/main/"
-OFFICIAL_MAIN_PATH = "/MRDK80/privacy-gateway/blob/main/"
+OFFICIAL_MAIN = "https://github.com/MRDK80/allonym/blob/main/"
+OFFICIAL_MAIN_PATH = "/MRDK80/allonym/blob/main/"
 
 PRIVATE_PARTS = {
     ".git",

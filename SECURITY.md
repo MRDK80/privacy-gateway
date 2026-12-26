@@ -29,7 +29,7 @@ CI uses synthetic data only. Real data must not enter logs, artifacts or reports
 
 ## Vulnerability reporting
 
-Report vulnerabilities privately through [GitHub private vulnerability reporting](https://github.com/MRDK80/privacy-gateway/security/advisories/new). Do not include sensitive details in public issues.
+Report vulnerabilities privately through [GitHub private vulnerability reporting](https://github.com/MRDK80/allonym/security/advisories/new). Do not include sensitive details in public issues.
 
 Never open a public issue containing sensitive vulnerability details. See the
 [technical security model](docs/SECURITY.md) for supported guarantees and limits.

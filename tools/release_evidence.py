@@ -33,7 +33,7 @@ from tools.verify_package_build import (  # noqa: E402
     wheel_facts,
 )
 
-REPOSITORY = "MRDK80/privacy-gateway"
+REPOSITORY = "MRDK80/allonym"
 SHA = re.compile(r"[0-9a-f]{40}\Z")
 VERSION = re.compile(r"\d+\.\d+\.\d+(?:(?:a|b|rc)\d+)?(?:\.post\d+)?(?:\.dev\d+)?\Z")
 MAX_ARTIFACT = 50 * 1024 * 1024

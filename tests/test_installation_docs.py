@@ -41,7 +41,7 @@ def test_invalid_document_fails_closed(mutation: str) -> None:
         text += "\n<!-- pgw-install-smoke: cli-linux -->\n```bash\ntrue\n```"
     elif mutation == "source":
         text = text.replace(
-            "git+https://github.com/MRDK80/privacy-gateway.git@",
+            "git+https://github.com/MRDK80/allonym.git@",
             "git+https://example.invalid/wrong@",
             1,
         )

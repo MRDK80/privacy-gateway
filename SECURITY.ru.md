@@ -31,7 +31,7 @@ Pipeline CI работает только на синтетических дан
 
 ## Сообщение об уязвимостях
 
-Сообщайте об уязвимостях **приватно** через [GitHub private vulnerability reporting](https://github.com/MRDK80/privacy-gateway/security/advisories/new). Не открывайте публичный issue для сведений о проблемах безопасности.
+Сообщайте об уязвимостях **приватно** через [GitHub private vulnerability reporting](https://github.com/MRDK80/allonym/security/advisories/new). Не открывайте публичный issue для сведений о проблемах безопасности.
 
 ## Удаление локального тестового кейса
 

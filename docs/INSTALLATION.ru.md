@@ -40,7 +40,7 @@ Python 3.11 вместо используемого по умолчанию 3.12
 ```bash
 set -e
 Python="${ALLONYM_PYTHON:-python3.12}"
-Source="git+https://github.com/MRDK80/privacy-gateway.git@55fa6354b7e263e3ce89607e06e7a44c04cdc2bd"
+Source="git+https://github.com/MRDK80/allonym.git@d153d442b5c439d7a961275429c19a8aa98a022b"
 "$Python" -m venv .pipx-tools
 PipxPython="$PWD/.pipx-tools/bin/python"
 "$PipxPython" -m pip install pipx
@@ -64,7 +64,7 @@ Pgw="$PipxBin/pgw"
 ```powershell
 $ErrorActionPreference = 'Stop'
 $Python = if ($env:ALLONYM_PYTHON) { $env:ALLONYM_PYTHON } else { 'python' }
-$Source = 'git+https://github.com/MRDK80/privacy-gateway.git@55fa6354b7e263e3ce89607e06e7a44c04cdc2bd'
+$Source = 'git+https://github.com/MRDK80/allonym.git@d153d442b5c439d7a961275429c19a8aa98a022b'
 & $Python -m venv .pipx-tools
 if ($LASTEXITCODE -ne 0) { throw 'venv failed' }
 $PipxPython = Join-Path $PWD '.pipx-tools\Scripts\python.exe'
@@ -100,7 +100,7 @@ metadata: ни у `allonym`, ни у `pgw` нет отдельного флаг�
 ```bash
 set -e
 Python="${ALLONYM_PYTHON:-python3.12}"
-Source="git+https://github.com/MRDK80/privacy-gateway.git@55fa6354b7e263e3ce89607e06e7a44c04cdc2bd"
+Source="git+https://github.com/MRDK80/allonym.git@d153d442b5c439d7a961275429c19a8aa98a022b"
 "$Python" -m venv .venv
 VenvPython="$PWD/.venv/bin/python"
 "$VenvPython" -m pip install "$Source"
@@ -116,7 +116,7 @@ VenvPython="$PWD/.venv/bin/python"
 ```powershell
 $ErrorActionPreference = 'Stop'
 $Python = if ($env:ALLONYM_PYTHON) { $env:ALLONYM_PYTHON } else { 'python' }
-$Source = 'git+https://github.com/MRDK80/privacy-gateway.git@55fa6354b7e263e3ce89607e06e7a44c04cdc2bd'
+$Source = 'git+https://github.com/MRDK80/allonym.git@d153d442b5c439d7a961275429c19a8aa98a022b'
 & $Python -m venv .venv
 if ($LASTEXITCODE -ne 0) { throw 'venv failed' }
 $VenvPython = Join-Path $PWD '.venv\Scripts\python.exe'

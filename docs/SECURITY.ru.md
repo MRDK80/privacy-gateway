@@ -419,7 +419,7 @@ truncation штатного API не удаляет credential material из bac
 
 Об уязвимостях сообщайте **приватно** через GitHub Security Advisories:
 
-<https://github.com/MRDK80/privacy-gateway/security/advisories/new>
+<https://github.com/MRDK80/allonym/security/advisories/new>
 
 Не создавайте публичные issue для уязвимостей, связанных с безопасностью.
 
