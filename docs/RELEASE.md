@@ -7,18 +7,17 @@
 
 ## Разрешения и предварительные действия владельца
 
-До production run нужны отдельные решения актуальных SHA и версии, main merge,
-переименование репозитория в `MRDK80/allonym`, создание неизменяемого
-tag/release и фактическая публикация. Версия берётся
-только из литерала package `__version__`, в этой задаче она не меняется.
+Репозиторий проекта находится по адресу `MRDK80/allonym`. До production run
+нужны отдельные решения по актуальным SHA и версии, слиянию в main,
+неизменяемому tag/release и публикации. Версия берётся из литерала
+`__version__` пакета.
 
 После явного разрешения настроек владелец должен настроить:
 
 1. GitHub environment `pypi`: required reviewer только User MRDK80 (id53867710),
    self-review разрешён для единственного владельца, **admin bypass запрещён**.
 2. Custom deployment rule — только branch `main`, без tag rules и wildcard.
-3. После подтверждённого переименования репозитория — Trusted Publisher на
-   PyPI: owner MRDK80, repo allonym, workflow publish-pypi.yml,
+3. Trusted Publisher на PyPI: owner MRDK80, repo allonym, workflow publish-pypi.yml,
    environment pypi, project allonym. Сначала проверить доступность имени;
    для ещё не опубликованного проекта применяется
    [pending publisher](https://docs.pypi.org/trusted-publishers/creating-a-project-through-oidc/),
@@ -33,9 +32,8 @@ lock настроек или защитой от последующей комп
 
 ## Непубликующая проверка
 
-После переименования репозитория: inputs `mode=dry-run`, точный `source_sha`
-из `MRDK80/allonym` и,
-необязательно, планируемый `tag` вида v + canonical version. Dry-run собирает,
+Передайте `mode=dry-run`, точный `source_sha` из `MRDK80/allonym` и,
+при необходимости, планируемый `tag` вида v + canonical version. Dry-run собирает,
 проверяет и сохраняет evidence без publish job/OIDC и не требует PyPI identity.
 Отсутствие реального tag допускается только в dry-run и отмечается mode в evidence.
 
@@ -68,9 +66,9 @@ Actual dry-run run ID и оба artifact IDs должны быть сохран�
    отдельный post-publication smoke #116. Зелёный dry-run не доказывает upload.
 
 Первый функциональный prerelease `allonym` для закрепления имени регулируется
-[#574](https://github.com/MRDK80/privacy-gateway/issues/574): точная версия,
+[#574](https://github.com/MRDK80/allonym/issues/574): точная версия,
 source SHA, tag и upload требуют отдельного решения. Он не снимает Beta HOLD
-[#554](https://github.com/MRDK80/privacy-gateway/issues/554). Пустой пакет для
+[#554](https://github.com/MRDK80/allonym/issues/554). Пустой пакет для
 резервирования имени не публикуется.
 
 ## Evidence и recovery

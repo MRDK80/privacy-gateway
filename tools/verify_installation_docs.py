@@ -18,7 +18,7 @@ LABELS = frozenset(
     for platform in ("linux", "windows")
 )
 SOURCE = re.compile(
-    r"git\+https://github\.com/MRDK80/privacy-gateway\.git@[0-9a-f]{40}(?![0-9a-f])"
+    r"git\+https://github\.com/MRDK80/allonym\.git@[0-9a-f]{40}(?![0-9a-f])"
 )
 BLOCK = re.compile(
     r"<!-- pgw-install-smoke: ([a-z-]+) -->\n```(bash|powershell)\n(.*?)\n```",

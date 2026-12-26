@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 @pytest.mark.parametrize("name", ["README.md", "README.ru.md"])
 def test_readme_language_links_and_local_targets(name: str) -> None:
     text = (ROOT / name).read_text(encoding="utf-8")
-    prefix = "https://github.com/MRDK80/privacy-gateway/blob/main/"
+    prefix = "https://github.com/MRDK80/allonym/blob/main/"
     switch = f"[English]({prefix}README.md) | [Русский]({prefix}README.ru.md)"
     assert switch in text.splitlines()[:5]
     links = re.findall(r"\[[^\]]*\]\(([^)]+)\)", text)
@@ -39,7 +39,7 @@ def test_readme_examples_and_installation_pin_stay_in_sync() -> None:
     installation = (ROOT / "docs/INSTALLATION.md").read_text(encoding="utf-8")
     for text in (english, russian):
         pin = re.search(
-            r"git\+https://github.com/MRDK80/privacy-gateway.git@[0-9a-f]{40}", text
+            r"git\+https://github.com/MRDK80/allonym.git@[0-9a-f]{40}", text
         )
         assert pin is not None
         assert pin.group() in installation

@@ -244,6 +244,7 @@ def test_dry_run_never_queries_production_environment(
     "field,value",
     [
         ("repository", "other/repository"),
+        ("repository", "MRDK80/privacy-gateway"),
         ("event", "pull_request"),
         ("source_sha", "main"),
         ("mode", "automatic"),

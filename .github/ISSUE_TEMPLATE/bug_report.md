@@ -9,7 +9,7 @@ assignees: ""
 English is preferred; Russian reports are welcome.
 
 **Security:** do not report vulnerability details publicly. Follow
-[the private-reporting policy](https://github.com/MRDK80/privacy-gateway/blob/main/SECURITY.md).
+[the private-reporting policy](https://github.com/MRDK80/allonym/blob/main/SECURITY.md).
 Do not attach source/restored text, manifests/routes, keys, credentials,
 configuration files, environment dumps, internal hosts or sensitive tracebacks.
 
