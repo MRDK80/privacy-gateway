@@ -335,9 +335,9 @@ def _build_parser(*, program: str | None = None) -> argparse.ArgumentParser:
     prepare_parser.add_argument(
         "--input-format",
         metavar="FORMAT",
-        choices=("text", "json", "yaml"),
+        choices=("text", "json", "yaml", "csv"),
         default="text",
-        help="Input format. JSON and YAML require UTF-8 without a BOM.",
+        help="Input format. JSON, YAML and CSV require UTF-8 without a BOM.",
     )
     prepare_parser.add_argument(
         "--encoding",
@@ -648,7 +648,7 @@ def _cmd_restore(args: argparse.Namespace) -> int:
     from allonym.restore import RestoreError, restore_text, write_restored
 
     response_formats: dict[str, StructuredFormat] = {
-        ".json": "json", ".yaml": "yaml", ".yml": "yaml",
+        ".json": "json", ".yaml": "yaml", ".yml": "yaml", ".csv": "csv",
     }
     response_format = response_formats.get(Path(args.file).suffix.lower())
     route_path = Path(args.route)
@@ -753,6 +753,9 @@ def _cmd_restore(args: argparse.Namespace) -> int:
         except (FileExistsError, ConfigurationError) as exc:
             return _report_exception(exc, _RESTORE_WRITE_RULES)
         print(f"OK: {out_path}")
+    elif result.document_format == "csv" and hasattr(sys.stdout, "buffer"):
+        # A Windows text stream would translate LF inside canonical CSV.
+        sys.stdout.buffer.write(result.restored_text.encode("utf-8"))
     else:
         print(result.restored_text, end="")
 

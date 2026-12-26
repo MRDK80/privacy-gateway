@@ -21,9 +21,11 @@ if TYPE_CHECKING:
 SIGNED_ROUTE_VERSION = "2.0"
 SIGNED_JSON_ROUTE_VERSION = "2.1"
 SIGNED_YAML_ROUTE_VERSION = "2.2"
+SIGNED_CSV_ROUTE_VERSION = "2.3"
 STRUCTURED_ROUTE_FORMATS: dict[str, StructuredFormat] = {
     SIGNED_JSON_ROUTE_VERSION: "json",
     SIGNED_YAML_ROUTE_VERSION: "yaml",
+    SIGNED_CSV_ROUTE_VERSION: "csv",
 }
 _HEADER_PREFIX = b"PGWS\x01"
 _DOMAIN = b"PrivacyGateway/route-manifest-signature\x00"
@@ -105,6 +107,12 @@ def read_signed_route(keys: SigningKeys, route_path: Path) -> dict[str, Any]:
             or not re.fullmatch(r"[a-f0-9]{64}", data["manifest_sha256"])
         ):
             raise ValueError
+        if version == SIGNED_CSV_ROUTE_VERSION:
+            table_hash = data.get("csv_table_sha256")
+            if not isinstance(table_hash, str) or not re.fullmatch(
+                r"[a-f0-9]{64}", table_hash
+            ):
+                raise ValueError
         counts = data.get("token_counts_by_type")
         if not isinstance(counts, dict) or any(
             type(n) is not int or n < 0 for n in counts.values()

@@ -310,6 +310,10 @@ def prepare_pipeline(
             if mode == document_format
         )
         route_data["document_format"] = document_format
+    if document_format == "csv":
+        route_data["csv_table_sha256"] = hashlib.sha256(
+            content.text.encode("utf-8")
+        ).hexdigest()
     route = json.dumps(route_data, ensure_ascii=False, indent=2).encode("utf-8")
     sidecar = sign_route(keys, route)
     # The route remains the completion marker. Publish only the owned snapshots.

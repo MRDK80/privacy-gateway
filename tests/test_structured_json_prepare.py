@@ -131,7 +131,7 @@ def test_cli_stdin_mode_accepts_a_scalar_and_reports_selector(
     selector = next(argument for argument in prepare["arguments"]
                     if argument["name"] == "input_format")
     assert selector["option_strings"] == ["--input-format"]
-    assert set(selector["choices"]) == {"text", "json", "yaml"}
+    assert set(selector["choices"]) == {"text", "json", "yaml", "csv"}
     assert selector["required"] is False
 
 
