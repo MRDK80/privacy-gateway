@@ -23,7 +23,7 @@ or text absent from the transcript.
 
 | Property | Pilot limit or required handling |
 | --- | --- |
-| Source | One explicitly selected local file whose decoded container is PNG or JPEG. The file extension alone does not determine the format. |
+| Source | One explicitly selected local file whose decoded container is PNG or JPEG. The container identifies the format. If the file has an extension or a caller supplies a format, every such claim must match. Accept `.jpg` and `.jpeg` as aliases and match extensions case-insensitively. An extensionless file is eligible when its format is recognized. Refuse an unsupported extension or a mismatch before decode, with no format fallback. |
 | Encoded bytes | At most 10 MiB (10,485,760 bytes). Reject past the bound while reading. |
 | Image shape | One still frame, at most 4096 pixels per side and 12,000,000 pixels total. Validate dimensions before allocating a full raster. |
 | Unsupported variants | Reject APNG, multi-picture JPEG/MPO, malformed or truncated files, ambiguous orientation and layouts the operator cannot completely review. |
@@ -63,6 +63,10 @@ accepted transcript before text preparation.
    diagnostics. Avoid persisting intermediate data by default. Where temporary
    storage is necessary, keep it under the local workspace policy and clean it
    after success, refusal, cancellation or failure, under existing residual limits.
+   For the image adapter, this includes source and workspace paths, filenames,
+   artifact references and paths present in decoder errors. Expose a neutral
+   failure category instead. The operator's trusted local review may show the
+   selected image. Existing text CLI path output is outside this rule.
 
 The new interaction boundary is explicit. The implementation must propose the
 CLI syntax, Library API review types, neutral error mapping and retention rules
@@ -102,7 +106,7 @@ measurements separately from source tests.
 | Area | Acceptance on Linux and Windows |
 | --- | --- |
 | Allowed input | A supported PNG and JPEG with printed RU/EN text. Include an EXIF-rotated JPEG and transparent PNG. The reviewed transcript matches its reference and public text survives protection and restore. |
-| Limits and container | Verify valid bounds, each one-over boundary independently, high decoded size with small encoded size, mismatched type, truncation, APNG/MPO, and invalid orientation. No full-size allocation before limit checks, and no export on refusal. |
+| Limits and container | Verify valid bounds, each one-over boundary independently, high decoded size with small encoded size, extension and caller-claim mismatches, truncation, APNG/MPO, and invalid orientation. No full-size allocation before limit checks, and no export on refusal. |
 | OCR and review | Exercise missing language data, worker failure, timeout, empty OCR, uncertain words and omitted tiny text despite high reported confidence. Confirm refusal or rejection without eligible output when review is incomplete, cancelled or stale. |
 | CLI and Library API | Both use the reviewed text path and independent validator. Test synthetic successful prepare and strict restore, preservation of public text, BLOCKED/PENDING, missing confirmation, and no raw text or coordinates in errors or export artifacts. |
 | Lifecycle and isolation | Verify local-only work with network denied during the probe and normal flow, bounded process and output handling, no residual worker after timeout, and cleanup of temporary artifacts. |
