@@ -1,4 +1,4 @@
-"""Run the documented source-install commands in disposable native environments."""
+"""Run the documented install commands in disposable native environments."""
 
 from __future__ import annotations
 
@@ -18,7 +18,8 @@ LABELS = frozenset(
     for platform in ("linux", "windows")
 )
 SOURCE = re.compile(
-    r"git\+https://github\.com/MRDK80/allonym\.git@[0-9a-f]{40}(?![0-9a-f])"
+    r"(?<=['\"])(?:allonym==[0-9]+\.[0-9]+\.[0-9]+(?:(?:a|b|rc)[0-9]+)?"
+    r"|git\+https://github\.com/MRDK80/allonym\.git@[0-9a-f]{40})(?=['\"])"
 )
 BLOCK = re.compile(
     r"<!-- pgw-install-smoke: ([a-z-]+) -->\n```(bash|powershell)\n(.*?)\n```",
@@ -47,9 +48,9 @@ def extract_blocks(text: str) -> dict[str, str]:
         for platform in ("linux", "windows")
     ]
     if any(len(values) != 1 for values in sources):
-        raise InstallationDocsError("each installation requires one immutable source")
+        raise InstallationDocsError("each installation requires one exact Allonym pin")
     if len({values[0] for values in sources}) != 1:
-        raise InstallationDocsError("installation source SHAs differ")
+        raise InstallationDocsError("installation pins differ")
     return blocks
 
 

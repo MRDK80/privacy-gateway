@@ -12,7 +12,7 @@
 неизменяемому tag/release и публикации. Версия берётся из литерала
 `__version__` пакета.
 
-После явного разрешения настроек владелец должен настроить:
+Перед каждым выпуском проверьте настройки, подтверждённые владельцем:
 
 1. GitHub environment `pypi`: required reviewer только User MRDK80 (id53867710),
    self-review разрешён для единственного владельца, **admin bypass запрещён**.
@@ -65,11 +65,11 @@ Actual dry-run run ID и оба artifact IDs должны быть сохран�
 6. Проверить первичные job/action result и PyPI filenames/hashes, затем выполнить
    отдельный post-publication smoke #116. Зелёный dry-run не доказывает upload.
 
-Первый функциональный prerelease `allonym` для закрепления имени регулируется
-[#574](https://github.com/MRDK80/allonym/issues/574): точная версия,
-source SHA, tag и upload требуют отдельного решения. Он не снимает Beta HOLD
-[#554](https://github.com/MRDK80/allonym/issues/554). Пустой пакет для
-резервирования имени не публикуется.
+Первый функциональный prerelease
+[`allonym 0.6.0a1`](https://pypi.org/project/allonym/0.6.0a1/) опубликован
+по [#574](https://github.com/MRDK80/allonym/issues/574). Точные версия,
+source SHA, tag и upload требуют отдельного решения для каждого выпуска.
+Статус Beta HOLD по [#554](https://github.com/MRDK80/allonym/issues/554) сохраняется.
 
 ## Evidence и recovery
 
