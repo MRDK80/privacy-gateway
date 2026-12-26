@@ -16,6 +16,7 @@ from typing import Any
 
 import pytest
 from tools import release_evidence as release
+from tools.verify_package_build import BuildGateError
 
 SOURCE = "1" * 40
 POLICY = "2" * 40
@@ -94,7 +95,7 @@ def candidate(
     source, policy, raw = (tmp_path / name for name in ("source", "policy", "raw"))
     for p in (source, policy, raw):
         p.mkdir()
-    package = source / "src/privacy_gateway"
+    package = source / "src/allonym"
     package.mkdir(parents=True)
     (package / "__init__.py").write_text(
         '__version__ = "0.5.0"\n'
@@ -104,11 +105,12 @@ def candidate(
     (source / "LICENSE").write_text("Synthetic MIT fixture\n")
     (source / "README.md").write_text("Synthetic package\n")
     (source / "pyproject.toml").write_text("""[project]
-name = "privacy-gateway"
+name = "allonym"
 requires-python = ">=3.11"
 dependencies = []
 [project.scripts]
-pgw = "privacy_gateway.bootstrap:main"
+allonym = "allonym.bootstrap:main"
+pgw = "allonym.bootstrap:main"
 """)
 
     def git(root: Path, *args: str) -> str:
@@ -124,28 +126,30 @@ pgw = "privacy_gateway.bootstrap:main"
 
 def build_fixtures(source: Path, raw: Path, changed: str = "") -> None:
     version = "0.5.0"
-    prefix = f"privacy_gateway-{version}"
+    prefix = f"allonym-{version}"
     info = prefix + ".dist-info/"
     wheel = {
-        "privacy_gateway/__init__.py": (
-            source / "src/privacy_gateway/__init__.py"
+        "allonym/__init__.py": (
+            source / "src/allonym/__init__.py"
         ).read_bytes(),
-        "privacy_gateway/py.typed": b"",
+        "allonym/py.typed": b"",
         info + "METADATA": (
-            b"Metadata-Version: 2.4\nName: privacy-gateway\nVersion: 0.5.0\n"
+            b"Metadata-Version: 2.4\nName: allonym\nVersion: 0.5.0\n"
             b"Requires-Python: >=3.11\nLicense-Expression: MIT\n"
             b"License-File: LICENSE\n\n"
         ),
         info + "WHEEL": b"Wheel-Version: 1.0\nGenerator: setuptools\n",
         info + "RECORD": b"",
-        info + "top_level.txt": b"privacy_gateway\n",
+        info + "top_level.txt": b"allonym\n",
         info + "entry_points.txt": (
-            b"[console_scripts]\npgw = privacy_gateway.bootstrap:main\n"
+            b"[console_scripts]\n"
+            b"allonym = allonym.bootstrap:main\n"
+            b"pgw = allonym.bootstrap:main\n"
         ),
         info + "licenses/LICENSE": (source / "LICENSE").read_bytes(),
     }
     if changed == "module":
-        wheel["privacy_gateway/__init__.py"] += b"# altered source\n"
+        wheel["allonym/__init__.py"] += b"# altered source\n"
     elif changed == "payload":
         wheel["injected.pth"] = b"import synthetic\n"
     elif changed == "dependency":
@@ -153,7 +157,10 @@ def build_fixtures(source: Path, raw: Path, changed: str = "") -> None:
             b"\n\n", b"\nRequires-Dist: synthetic-unapproved\n\n"
         )
     elif changed == "entry":
-        wheel[info + "entry_points.txt"] = b"[console_scripts]\npgw = synthetic:main\n"
+        wheel[info + "entry_points.txt"] = (
+            b"[console_scripts]\nallonym = synthetic:main\n"
+            b"pgw = allonym.bootstrap:main\n"
+        )
     elif changed == "license":
         wheel[info + "licenses/LICENSE"] = b"changed license"
     record_stream = io.StringIO(newline="")
@@ -183,6 +190,8 @@ def build_fixtures(source: Path, raw: Path, changed: str = "") -> None:
             files["setup.py"] = b"raise RuntimeError('synthetic')\n"
         if changed == "build-metadata":
             files["pyproject.toml"] += b"# changed\n"
+        if changed == "legacy-sdist":
+            files["src/privacy_gateway/__init__.py"] = b"# old import must not ship\n"
         for name, content in files.items():
             member = tarfile.TarInfo(prefix + "/" + name)
             member.size = len(content)
@@ -310,7 +319,10 @@ def test_primary_protection_and_source_fail_closed(
 
 @pytest.mark.parametrize(
     "changed",
-    ["module", "payload", "dependency", "entry", "license", "setup", "build-metadata"],
+    [
+        "module", "payload", "dependency", "entry", "license", "setup",
+        "build-metadata", "legacy-sdist",
+    ],
 )
 def test_artifact_tampering_rejected(
     changed: str,
@@ -318,7 +330,10 @@ def test_artifact_tampering_rejected(
 ) -> None:
     source, _, raw = candidate
     build_fixtures(source, raw, changed)
-    with pytest.raises(release.ReleaseError):
+    expected_error = (
+        BuildGateError if changed == "legacy-sdist" else release.ReleaseError
+    )
+    with pytest.raises(expected_error):
         release.verify_archives(source, raw, "0.5.0")
 
 
@@ -333,7 +348,7 @@ def test_record_cannot_declare_unsafe_or_inconsistent_rows(
     path = next(raw.glob("*.whl"))
     with zipfile.ZipFile(path) as archive:
         files = {name: archive.read(name) for name in archive.namelist()}
-    record = "privacy_gateway-0.5.0.dist-info/RECORD"
+    record = "allonym-0.5.0.dist-info/RECORD"
     rows = list(csv.reader(io.StringIO(files[record].decode())))
     if change == "external":
         rows.append(["../../../synthetic-outside-wheel", "", ""])
@@ -353,7 +368,11 @@ def test_record_cannot_declare_unsafe_or_inconsistent_rows(
     with zipfile.ZipFile(path, "w") as archive:
         for name, content in files.items():
             archive.writestr(name, content)
-    with pytest.raises(release.ReleaseError):
+    expected_error = (
+        BuildGateError if change in {"external", "missing", "csv"}
+        else release.ReleaseError
+    )
+    with pytest.raises(expected_error):
         release.verify_archives(source, raw, "0.5.0")
 
 

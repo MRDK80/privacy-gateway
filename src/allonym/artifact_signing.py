@@ -8,15 +8,15 @@ import re
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from privacy_gateway.models import ConfigurationError
-from privacy_gateway.signing_keys import (
+from allonym.models import ConfigurationError
+from allonym.signing_keys import (
     SignatureVerificationError,
     SigningKeys,
     SigningRegistryError,
 )
 
 if TYPE_CHECKING:
-    from privacy_gateway.structured_document import StructuredFormat
+    from allonym.structured_document import StructuredFormat
 
 SIGNED_ROUTE_VERSION = "2.0"
 SIGNED_JSON_ROUTE_VERSION = "2.1"

@@ -453,7 +453,7 @@ class MemoryBackend:
 
 
 def observe_case(case: dict[str, Any], gateway: Any) -> dict[str, Any]:
-    from privacy_gateway import DetectionError
+    from allonym import DetectionError
 
     result: dict[str, Any] = {
         "observation_status": "ok",
@@ -588,9 +588,9 @@ def observe_worker(args: argparse.Namespace) -> None:
         raise ValueError("Unknown revision")
     source = args.source.resolve()
     sys.path.insert(0, str(source / "src"))
-    from privacy_gateway import GatewayConfig, PrivacyGateway
-    from privacy_gateway.crypto import generate_key
-    from privacy_gateway.signing_keys import SigningKeys
+    from allonym import GatewayConfig, PrivacyGateway
+    from allonym.crypto import generate_key
+    from allonym.signing_keys import SigningKeys
 
     work = args.folder / args.revision
     work.mkdir(mode=0o700)
@@ -604,9 +604,9 @@ def observe_worker(args: argparse.Namespace) -> None:
         raise ValueError("Blinding commitment mismatch")
     key = generate_key()
     with (
-        patch("privacy_gateway.signing_keys._get_backend", return_value=backend),
-        patch("privacy_gateway.keystore.get_key", return_value=key),
-        patch("privacy_gateway.restore.get_all_keys", return_value=[key]),
+        patch("allonym.signing_keys._get_backend", return_value=backend),
+        patch("allonym.keystore.get_key", return_value=key),
+        patch("allonym.restore.get_all_keys", return_value=[key]),
     ):
         signing = SigningKeys(profile)
         signing.activate(signing.stage_rotation())

@@ -10,13 +10,13 @@ identification of potentially sensitive entities. It covers `.txt`/stdin with
 encoding/size controls, regex and YAML dictionaries, metadata-only diagnostic
 CLI output, synthetic unit tests and Linux/Windows support.
 
-The `pgw detect` command has human-readable output; operational JSON mode is not
-supported (ADR-150/ADR-151). Use `pgw --describe` for actual command/output-format
+The `allonym detect` command has human-readable output; operational JSON mode is not
+supported (ADR-150/ADR-151). Use `allonym --describe` for actual command/output-format
 capabilities. Do not confuse JSON-like entity lines in a human report with a
 versioned operational JSON envelope.
 
 Other modules handle tokenization ([token format](token-format.md)), encryption/
-keys/manifests, preparation and restoration. Privacy Gateway does not send text
+keys/manifests, preparation and restoration. Allonym does not send text
 to an external provider. Doctor's separately approved local D-Bus capability
 queries are not external-provider calls; see ADR-113. See the
 [pipeline architecture](ARCHITECTURE.md).
@@ -150,6 +150,6 @@ or proof of anonymity. Models' repr/str do not expose values. Keep any diagnosti
 metadata within the documented trust boundary; the external payload is only the
 intended protected text, not arbitrary diagnostics.
 
-`pgw detect` does not create `READY` and offers no legal safety guarantee. It is
+`allonym detect` does not create `READY` and offers no legal safety guarantee. It is
 technical diagnostics, not permission to send the original document. See the
 [security model](SECURITY.md) for preparation, restoration and residual risks.

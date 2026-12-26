@@ -17,9 +17,9 @@ from unittest.mock import patch
 
 import pytest
 
-import privacy_gateway.keystore as ks
-from privacy_gateway.crypto import generate_key
-from privacy_gateway.keystore import (
+import allonym.keystore as ks
+from allonym.crypto import generate_key
+from allonym.keystore import (
     KeyExistsError,
     KeystoreError,
 )
@@ -31,7 +31,7 @@ def test_key_create_success(
 ) -> None:
     """pgw key create → код 0, stdout содержит подтверждение."""
     with patch(
-        "privacy_gateway.keystore.create_key",
+        "allonym.keystore.create_key",
         return_value=generate_key(),
     ) as mock_create:
         code = run_cli("key", "create")
@@ -61,7 +61,7 @@ def test_key_create_refuses_existing(
         return original_key
 
     with patch(
-        "privacy_gateway.keystore.create_key",
+        "allonym.keystore.create_key",
         side_effect=_refusing_create,
     ):
         code = run_cli("key", "create")
@@ -79,7 +79,7 @@ def test_key_create_force_overwrites(
 ) -> None:
     """pgw key create --force → create_key(force=True), код 0."""
     with patch(
-        "privacy_gateway.keystore.create_key",
+        "allonym.keystore.create_key",
         return_value=generate_key(),
     ) as mock_create:
         code = run_cli("key", "create", "--force")
@@ -114,10 +114,10 @@ def test_key_never_printed(
 
     with (
         patch(
-            "privacy_gateway.keystore.create_key",
+            "allonym.keystore.create_key",
             side_effect=_side_effect,
         ),
-        patch("privacy_gateway.keystore.key_exists", return_value=True),
+        patch("allonym.keystore.key_exists", return_value=True),
     ):
         for args in scenarios:
             run_cli(*args)
@@ -137,7 +137,7 @@ def test_key_create_backend_unavailable(
 ) -> None:
     """Недоступный backend → читаемое сообщение в stderr, код 4."""
     with patch(
-        "privacy_gateway.keystore.create_key",
+        "allonym.keystore.create_key",
         side_effect=KeystoreError("Unsafe or unavailable keyring backend"),
     ):
         code = run_cli("key", "create")
@@ -152,7 +152,7 @@ def test_key_status_no_value(
     capsys: pytest.CaptureFixture,  # type: ignore[type-arg]
 ) -> None:
     """key status при наличии ключа → код 0, значение ключа не выводится."""
-    with patch("privacy_gateway.keystore.key_exists", return_value=True):
+    with patch("allonym.keystore.key_exists", return_value=True):
         code = run_cli("key", "status")
 
     assert code == 0

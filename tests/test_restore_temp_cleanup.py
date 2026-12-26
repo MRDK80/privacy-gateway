@@ -22,8 +22,8 @@ from typing import Any
 
 import pytest
 
-from privacy_gateway.models import ConfigurationError
-from privacy_gateway.restore import write_restored
+from allonym.models import ConfigurationError
+from allonym.restore import write_restored
 
 PLAINTEXT = "Иванов Иван, user@example.com, 192.0.2.10"
 EXISTING = "ранее записанный результат"

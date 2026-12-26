@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from privacy_gateway import DetectionError, GatewayConfig, PrivacyGateway
+from allonym import DetectionError, GatewayConfig, PrivacyGateway
 from tests.conftest import run_cli
 
 _SOURCE = (
@@ -26,9 +26,9 @@ _SYNTHETIC_SECRET = '{"пароль":"sample-only"}'  # pragma: allowlist secret
 def synthetic_keys(
     monkeypatch: pytest.MonkeyPatch, fernet_key: bytes
 ) -> None:
-    monkeypatch.setattr("privacy_gateway.cli.get_key", lambda: fernet_key)
-    monkeypatch.setattr("privacy_gateway.keystore.get_key", lambda: fernet_key)
-    monkeypatch.setattr("privacy_gateway.restore.get_all_keys", lambda: [fernet_key])
+    monkeypatch.setattr("allonym.cli.get_key", lambda: fernet_key)
+    monkeypatch.setattr("allonym.keystore.get_key", lambda: fernet_key)
+    monkeypatch.setattr("allonym.restore.get_all_keys", lambda: [fernet_key])
 
 
 @pytest.fixture()
@@ -205,7 +205,7 @@ def test_json_directory_is_rejected_without_opening_it(
     def must_not_open(*args: object, **kwargs: object) -> None:
         pytest.fail("A non-regular JSON source must be rejected before opening")
 
-    monkeypatch.setattr("privacy_gateway.input_parser.Path.open", must_not_open)
+    monkeypatch.setattr("allonym.input_parser.Path.open", must_not_open)
     assert run_cli(
         "--json", "prepare", str(source), "--input-format", "json",
         "--signing-profile", str(signing_profile), "--out", str(out),
@@ -241,7 +241,7 @@ def test_independent_validation_blocks_a_detector_miss(
     gateway: PrivacyGateway, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(
-        "privacy_gateway.detector.detect_with_model_spans",
+        "allonym.detector.detect_with_model_spans",
         lambda *args, **kwargs: ([], set()),
     )
     with pytest.raises(DetectionError) as failure:

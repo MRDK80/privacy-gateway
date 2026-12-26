@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def test_package_language_metadata_preserves_identity_and_support() -> None:
     project = tomllib.loads((ROOT / "pyproject.toml").read_text("utf-8"))["project"]
-    assert project["name"] == "privacy-gateway"
+    assert project["name"] == "allonym"
     assert project["requires-python"] == ">=3.11"
     assert project["license"] == "MIT"
     assert project["license-files"] == ["LICENSE"]

@@ -83,7 +83,8 @@ to ship misleading security guidance. Do not label an unreviewed translation
 
 Do not translate command names, flags, JSON keys, machine codes, exit codes,
 Python identifiers, token syntax, paths used by protocols, or fixture values.
-`pgw --describe` remains the CLI syntax source; this policy is not a command
+`allonym --describe` is the primary CLI syntax source (`pgw` is a compatibility
+alias); this policy is not a command
 catalog. ADR-150 and ADR-151 remain the JSON/introspection references, and
 `docs/LIBRARY_API.md` defines the public Python API.
 
@@ -109,7 +110,7 @@ not change their authority or approval requirements.
 | English | Russian | Required distinction |
 | --- | --- | --- |
 | pseudonymization | псевдонимизация | Reversible mapping; not anonymity |
-| anonymization | анонимизация | Not a guarantee made by Privacy Gateway |
+| anonymization | анонимизация | Not a guarantee made by Allonym |
 | protected text | защищённый текст | Only the intended protected text may cross the external boundary |
 | plaintext | открытый текст | Source and restored values remain sensitive |
 | secret | секрет | Credentials/key material; do not conflate with all PII |

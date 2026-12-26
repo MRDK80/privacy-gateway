@@ -9,7 +9,7 @@ from typing import Any, cast
 
 import pytest
 
-from privacy_gateway import cli
+from allonym import cli
 
 
 def _run_describe(
@@ -56,7 +56,7 @@ def _walk_parser() -> dict[str, argparse.ArgumentParser]:
         if not found and prefix:
             result[prefix] = parser
 
-    visit(cli._build_parser(), "")
+    visit(cli._build_parser(program="allonym"), "")
     return result
 
 
@@ -159,8 +159,8 @@ def test_unknown_parser_command_breaks_catalog(
 ) -> None:
     original = cli._build_parser
 
-    def patched() -> argparse.ArgumentParser:
-        parser = original()
+    def patched(*, program: str | None = None) -> argparse.ArgumentParser:
+        parser = original(program=program)
         for action in _actions(parser):
             choices = getattr(action, "choices", None)
             if isinstance(choices, dict):
@@ -179,8 +179,8 @@ def test_new_parser_argument_breaks_catalog(
 ) -> None:
     original = cli._build_parser
 
-    def patched() -> argparse.ArgumentParser:
-        parser = original()
+    def patched(*, program: str | None = None) -> argparse.ArgumentParser:
+        parser = original(program=program)
         for action in _actions(parser):
             choices = getattr(action, "choices", None)
             if isinstance(choices, dict):
@@ -271,10 +271,10 @@ def test_describe_does_not_touch_keyring_or_handlers(
     monkeypatch.setattr(cli, "read_input", explode)
     monkeypatch.setattr(cli, "get_key", explode)
     monkeypatch.setattr(cli, "load_routing_config", explode)
-    monkeypatch.setattr("privacy_gateway.keystore.key_exists", explode)
-    monkeypatch.setattr("privacy_gateway.keystore.create_key", explode)
-    monkeypatch.setattr("privacy_gateway.keystore.rotate_key", explode)
-    monkeypatch.setattr("privacy_gateway.keystore.get_key", explode)
+    monkeypatch.setattr("allonym.keystore.key_exists", explode)
+    monkeypatch.setattr("allonym.keystore.create_key", explode)
+    monkeypatch.setattr("allonym.keystore.rotate_key", explode)
+    monkeypatch.setattr("allonym.keystore.get_key", explode)
     exit_code, out, err = _run_describe(monkeypatch, capsys, ["--describe"])
     assert exit_code == 0
     assert err == ""
@@ -296,7 +296,7 @@ def test_catalog_does_not_leak_local_or_internal_data(
         "<class",
         "<function",
         "_machineerror",
-        "privacy_gateway.cli",
+        "allonym.cli",
         str(Path.home()).lower(),
         str(Path.cwd()).lower(),
     ):
@@ -376,6 +376,7 @@ def test_active_introspection_docs_do_not_promise_key_delete() -> None:
 def test_agents_doc_links_introspection_adr() -> None:
     """AGENTS.md ссылается на интерфейс интроспекции и остаётся в лимите."""
     text = (_DOCS_ROOT / "AGENTS.md").read_text(encoding="utf-8")
+    assert "allonym --describe" in text
     assert "pgw --describe" in text
     assert "(docs/ADR-151-cli-introspection.md)" in text
     assert len(text.splitlines()) <= 500
@@ -409,7 +410,7 @@ def test_agent_example_documents_safe_introspection(
 ) -> None:
     """Пример содержит безопасный agent-сценарий без побочных эффектов."""
     text = (_DOCS_ROOT / relative).read_text(encoding="utf-8")
-    assert "pgw --describe" in text
+    assert "allonym --describe" in text
     assert "(../docs/ADR-151-cli-introspection.md)" in text
     collapsed = _collapsed(relative)
     assert safety_phrase in collapsed

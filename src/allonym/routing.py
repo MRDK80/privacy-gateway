@@ -9,7 +9,7 @@
 Попытка разрешить пропуск секретов через конфиг — ошибка конфигурации.
 Отсутствие файла конфигурации — работа на безопасных умолчаниях.
 
-Схема конфига (src/privacy_gateway/routing.py:RoutingConfig):
+Схема конфига (src/allonym/routing.py:RoutingConfig):
 
   output_dir: "./pgw_out"          # каталог для артефактов (str)
   overwrite: false                  # перезаписывать ли существующие файлы
@@ -38,8 +38,8 @@ from typing import Any
 
 import yaml
 
-from privacy_gateway.financial import FINANCIAL_TYPES
-from privacy_gateway.models import ConfigurationError, EntityType
+from allonym.financial import FINANCIAL_TYPES
+from allonym.models import ConfigurationError, EntityType
 
 # Ключи, разрешённые на верхнем уровне конфига
 _ALLOWED_TOP_KEYS: frozenset[str] = frozenset({"output_dir", "overwrite", "rules"})

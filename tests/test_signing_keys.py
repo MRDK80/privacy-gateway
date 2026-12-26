@@ -11,9 +11,9 @@ import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from keyring.backends.Windows import DecodingCredential, WinVaultKeyring
 
-from privacy_gateway import signing_keys
-from privacy_gateway.keystore import KeystoreError
-from privacy_gateway.signing_keys import (
+from allonym import signing_keys
+from allonym.keystore import KeystoreError
+from allonym.signing_keys import (
     SignatureVerificationError,
     SigningKeys,
     SigningRegistryError,

@@ -12,7 +12,7 @@ from pathlib import Path
 from time import perf_counter_ns, process_time_ns
 from unicodedata import name, unidata_version
 
-from privacy_gateway.detector import detect_entities, load_config
+from allonym.detector import detect_entities, load_config
 from tools.ner_baseline import FIXTURES, TYPES, Document, Span, read_corpus, score
 from tools.ner_bilingual_candidate import (
     MODEL_VERSION,

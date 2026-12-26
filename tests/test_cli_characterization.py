@@ -3,7 +3,7 @@
 Цель: зафиксировать текущее наблюдаемое поведение CLI до рефакторинга
 трансляции исключений (#18) и выделения нейтрального прикладного слоя (#27).
 
-Все тесты вызывают CLI через ``sys.argv`` + ``privacy_gateway.cli.main()``.
+Все тесты вызывают CLI через ``sys.argv`` + ``allonym.cli.main()``.
 Внутренние ``_cmd_*`` напрямую не вызываются.
 
 Сомнительное поведение фиксируется как есть, без исправлений:
@@ -33,14 +33,14 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from privacy_gateway.keystore import KeyNotFoundError, KeystoreError
-from privacy_gateway.models import (
+from allonym.keystore import KeyNotFoundError, KeystoreError
+from allonym.models import (
     ConfigurationError,
     ProcessingStatus,
     RestoreStrictError,
 )
-from privacy_gateway.pipeline import PipelineResult
-from privacy_gateway.restore import RestoreError, RestoreResult
+from allonym.pipeline import PipelineResult
+from allonym.restore import RestoreError, RestoreResult
 from tests.conftest import KEY_MATERIAL_RE, exit_code, input_file, run_cli
 
 # ---------------------------------------------------------------------------
@@ -67,7 +67,7 @@ class _FakeStdin:
 @pytest.fixture()
 def cli_key(fernet_key: bytes) -> Iterator[bytes]:
     """get_key импортирован в cli.py на уровне модуля — патчим там."""
-    with patch("privacy_gateway.cli.get_key", return_value=fernet_key):
+    with patch("allonym.cli.get_key", return_value=fernet_key):
         yield fernet_key
 
 
@@ -204,7 +204,7 @@ def test_prepare_pending_maps_to_code_2(
         message="Validation PENDING.",
     )
 
-    with patch("privacy_gateway.cli.prepare_pipeline", return_value=pending):
+    with patch("allonym.cli.prepare_pipeline", return_value=pending):
         code = _run_prepare(signing_profile, str(src), "--out", str(out_dir))
 
     captured = capsys.readouterr()
@@ -226,7 +226,7 @@ def test_prepare_blocked_maps_to_code_3(
         message="Validation BLOCKED.",
     )
 
-    with patch("privacy_gateway.cli.prepare_pipeline", return_value=blocked):
+    with patch("allonym.cli.prepare_pipeline", return_value=blocked):
         code = _run_prepare(signing_profile, str(src), "--out", str(out_dir))
 
     captured = capsys.readouterr()
@@ -244,7 +244,7 @@ def test_prepare_unexpected_error_maps_to_code_1(
     out_dir = tmp_path / "out"
 
     with patch(
-        "privacy_gateway.cli.prepare_pipeline",
+        "allonym.cli.prepare_pipeline",
         side_effect=RuntimeError("сбой конвейера"),
     ):
         code = _run_prepare(signing_profile, str(src), "--out", str(out_dir))
@@ -264,7 +264,7 @@ def test_prepare_keystore_error_maps_to_code_4(
     out_dir = tmp_path / "out"
 
     with patch(
-        "privacy_gateway.cli.get_key",
+        "allonym.cli.get_key",
         side_effect=KeystoreError("небезопасный backend"),
     ):
         code = _run_prepare(signing_profile, str(src), "--out", str(out_dir))
@@ -372,7 +372,7 @@ def test_restore_report_lists_all_four_categories(
         strict=False,
     )
 
-    with patch("privacy_gateway.restore.restore_text", return_value=result):
+    with patch("allonym.restore.restore_text", return_value=result):
         code = run_cli(
             "restore",
             str(reply),
@@ -403,7 +403,7 @@ def test_restore_manifest_override_is_passed_through(
     manifest_path = tmp_path / "other-manifest.json"
     mock_restore: MagicMock = MagicMock(return_value=_empty_restore_result())
 
-    with patch("privacy_gateway.restore.restore_text", mock_restore):
+    with patch("allonym.restore.restore_text", mock_restore):
         code = run_cli(
             "restore",
             str(reply),
@@ -435,7 +435,7 @@ def test_restore_stdout_has_no_added_newline(
     route_path = tmp_path / "route.json"
     result = _empty_restore_result("текст без перевода строки")
 
-    with patch("privacy_gateway.restore.restore_text", return_value=result):
+    with patch("allonym.restore.restore_text", return_value=result):
         code = run_cli("restore", str(reply), "--route", str(route_path))
 
     captured = capsys.readouterr()
@@ -451,7 +451,7 @@ def test_restore_stdout_preserves_own_trailing_newline(
     route_path = tmp_path / "route.json"
     result = _empty_restore_result("текст с переводом\n")
 
-    with patch("privacy_gateway.restore.restore_text", return_value=result):
+    with patch("allonym.restore.restore_text", return_value=result):
         code = run_cli("restore", str(reply), "--route", str(route_path))
 
     captured = capsys.readouterr()
@@ -468,7 +468,7 @@ def test_restore_out_prints_ok_line(
     out_path = tmp_path / "restored.txt"
     result = _empty_restore_result("итоговый текст")
 
-    with patch("privacy_gateway.restore.restore_text", return_value=result):
+    with patch("allonym.restore.restore_text", return_value=result):
         code = run_cli(
             "restore",
             str(reply),
@@ -494,7 +494,7 @@ def test_restore_existing_out_without_overwrite_maps_to_code_3(
     out_path.write_text("исходное содержимое", encoding="utf-8")
     result = _empty_restore_result("новый текст")
 
-    with patch("privacy_gateway.restore.restore_text", return_value=result):
+    with patch("allonym.restore.restore_text", return_value=result):
         code = run_cli(
             "restore",
             str(reply),
@@ -530,9 +530,9 @@ def test_restore_write_error_maps_to_code_3(
     out_path = tmp_path / "restored.txt"
     result = _empty_restore_result("секретный результат")
 
-    with patch("privacy_gateway.restore.restore_text", return_value=result):
+    with patch("allonym.restore.restore_text", return_value=result):
         with patch(
-            "privacy_gateway.restore.write_restored",
+            "allonym.restore.write_restored",
             side_effect=ConfigurationError("нет доступа к каталогу"),
         ):
             code = run_cli(
@@ -578,7 +578,7 @@ def test_restore_configuration_error_maps_to_code_3(
     route_path = tmp_path / "route.json"
 
     with patch(
-        "privacy_gateway.restore.restore_text",
+        "allonym.restore.restore_text",
         side_effect=ConfigurationError("route.json повреждён"),
     ):
         code = run_cli("restore", str(reply), "--route", str(route_path))
@@ -597,7 +597,7 @@ def test_restore_restore_error_maps_to_code_3(
     route_path = tmp_path / "route.json"
 
     with patch(
-        "privacy_gateway.restore.restore_text",
+        "allonym.restore.restore_text",
         side_effect=RestoreError("route.json не найден"),
     ):
         code = run_cli("restore", str(reply), "--route", str(route_path))
@@ -616,7 +616,7 @@ def test_restore_keystore_error_maps_to_code_4(
     route_path = tmp_path / "route.json"
 
     with patch(
-        "privacy_gateway.restore.restore_text",
+        "allonym.restore.restore_text",
         side_effect=KeystoreError("ключ не найден"),
     ):
         code = run_cli("restore", str(reply), "--route", str(route_path))
@@ -635,7 +635,7 @@ def test_restore_strict_error_maps_to_code_5(
     route_path = tmp_path / "route.json"
 
     with patch(
-        "privacy_gateway.restore.restore_text",
+        "allonym.restore.restore_text",
         side_effect=RestoreStrictError("неизвестный токен"),
     ):
         code = run_cli("restore", str(reply), "--route", str(route_path))
@@ -655,7 +655,7 @@ def test_key_rotate_success(
     fernet_key: bytes, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """key rotate: код 0, точный stdout, ключевой материал не выводится."""
-    with patch("privacy_gateway.keystore.rotate_key", return_value=fernet_key):
+    with patch("allonym.keystore.rotate_key", return_value=fernet_key):
         code = run_cli("key", "rotate")
 
     captured = capsys.readouterr()
@@ -673,7 +673,7 @@ def test_key_rotate_key_not_found_maps_to_code_4(
 ) -> None:
     """key rotate без ключа → код 4 и точная строка stderr."""
     with patch(
-        "privacy_gateway.keystore.rotate_key",
+        "allonym.keystore.rotate_key",
         side_effect=KeyNotFoundError("активный ключ отсутствует"),
     ):
         code = run_cli("key", "rotate")
@@ -692,7 +692,7 @@ def test_key_rotate_keystore_error_maps_to_code_4(
 ) -> None:
     """key rotate при ошибке keystore → код 4 и точная строка stderr."""
     with patch(
-        "privacy_gateway.keystore.rotate_key",
+        "allonym.keystore.rotate_key",
         side_effect=KeystoreError("небезопасный backend"),
     ):
         code = run_cli("key", "rotate")
@@ -766,7 +766,7 @@ def test_argparse_usage_error_stderr_is_byte_identical(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     """Переопределяется только код завершения: stderr argparse не меняется."""
-    from privacy_gateway.cli import _build_parser
+    from allonym.cli import _build_parser
 
     with patch.object(sys, "argv", ["pgw", "prepare"]):
         parser = _build_parser()
@@ -788,7 +788,7 @@ def test_argparse_usage_error_code_3_in_subprocess(tmp_path: Path) -> None:
         [
             sys.executable,
             "-c",
-            "from privacy_gateway.cli import main; main()",
+            "from allonym.cli import main; main()",
             "prepare",
         ],
         capture_output=True,
@@ -825,7 +825,7 @@ def test_key_without_subcommand_code_3_in_subprocess(tmp_path: Path) -> None:
         [
             sys.executable,
             "-c",
-            "from privacy_gateway.cli import main; main()",
+            "from allonym.cli import main; main()",
             "key",
         ],
         capture_output=True,
@@ -856,7 +856,7 @@ def test_restore_mkdir_failure_maps_to_code_3(
             raise PermissionError("mkdir denied")
         real_mkdir(self, *args, **kwargs)
 
-    with patch("privacy_gateway.restore.restore_text", return_value=result):
+    with patch("allonym.restore.restore_text", return_value=result):
         with patch.object(Path, "mkdir", fake_mkdir):
             code = run_cli(
                 "restore",

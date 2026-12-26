@@ -1,9 +1,9 @@
-# Privacy Gateway
+# Allonym
 
 [English](https://github.com/MRDK80/privacy-gateway/blob/main/README.md) | [Русский](https://github.com/MRDK80/privacy-gateway/blob/main/README.ru.md)
 
 Translation of: README.md  
-Reviewed against commit: 5db3e6702e979ba39c2897026b7872e86e2fb704
+Reviewed against commit: babdff181630867101e4e7e6707f64c8587fb1c2
 Translation status: current
 
 Локальный CLI-инструмент и библиотека для безопасной подготовки корпоративных
@@ -75,10 +75,10 @@ Translation status: current
 активная сессия keyring (`dbus-run-session` и `gnome-keyring-daemon`);
 подробности — в [`docs/SECURITY.md`](https://github.com/MRDK80/privacy-gateway/blob/main/docs/SECURITY.md).
 
-Backend выбирается средствами библиотеки `keyring`: Privacy Gateway использует
+Backend выбирается средствами библиотеки `keyring`: Allonym использует
 `keyring.get_keyring()` и проверяет выбранный класс по allowlist безопасных
 системных backend до обращения к ключам. Переменная `PGW_KEYRING_BACKEND`
-в Privacy Gateway не поддерживается.
+в Allonym не поддерживается.
 
 <!-- pgw-section: installation -->
 ## Установка
@@ -88,12 +88,12 @@ Backend выбирается средствами библиотеки `keyring`
 из index. Если pipx уже установлен (Linux с доступным `python3.12`):
 
 ```bash
-pipx install --python python3.12 "git+https://github.com/MRDK80/privacy-gateway.git@21509e10055c36931fd51d71cbaeafdd3e73570a"
-pgw --help
-pgw doctor
+pipx install --python python3.12 "git+https://github.com/MRDK80/privacy-gateway.git@55fa6354b7e263e3ce89607e06e7a44c04cdc2bd"
+allonym --help
+allonym doctor
 ```
 
-Если `pgw` ещё не доступен в PATH, используйте путь, показанный pipx.
+Если `allonym` ещё не доступен в PATH, используйте путь, показанный pipx.
 [Полная инструкция](https://github.com/MRDK80/privacy-gateway/blob/main/docs/INSTALLATION.md) содержит отдельные Linux/Windows
 PowerShell команды без изменения shell profile, bootstrap pipx, Library API
 через venv/pip, обновление, удаление и безопасную диагностику.
@@ -107,7 +107,7 @@ PowerShell команды без изменения shell profile, bootstrap pip
 Пример ниже запускается из отдельного checkout репозитория с каталогом
 `examples`; pipx и wheel не устанавливают repository examples. См.
 [инструкцию установки](https://github.com/MRDK80/privacy-gateway/blob/main/docs/INSTALLATION.md) для выбора CLI и Library API
-окружения. Для CLI key-команды используйте установленный `pgw`, а Python-пример
+окружения. Для CLI key-команды используйте установленный `allonym`, а Python-пример
 выполняйте интерпретатором venv с установленным Library API.
 
 Выберите постоянный каталог профиля подписи вне каталога артефактов. Разрешите
@@ -117,7 +117,7 @@ PowerShell команды без изменения shell profile, bootstrap pip
 
 ```python
 from pathlib import Path
-from privacy_gateway.signing_keys import SigningKeys
+from allonym.signing_keys import SigningKeys
 
 profile = Path("signing-profile")
 profile.mkdir(mode=0o700)
@@ -130,11 +130,11 @@ keys.activate(keys.stage_rotation())
 конкретном вызове restore. Режим принимает только route версий 1.0–1.2.
 
 ```bash
-pgw key create
+allonym key create
 python examples/01_quickstart.py
 ```
 
-`pgw key create` создаёт активный ключ в системном keyring. Без ключа пример
+`allonym key create` создаёт активный ключ в системном keyring. Без ключа пример
 завершится ошибкой хранилища — это ожидаемое fail-closed поведение. Пример
 выполняет цикл `prepare` -> локальный детерминированный ответ -> `restore` ->
 `discard`, не обращается к сети и использует только синтетические данные.
@@ -154,18 +154,18 @@ workspace_clean=True
 
 | Команда | Назначение |
 |---------|------------|
-| `pgw detect` | Диагностика: метаданные найденных сущностей без исходных значений |
-| `pgw prepare` | Подготовка `prompt.txt`, `manifest.json` и `route.json` |
-| `pgw restore` | Восстановление исходных значений из ответа LLM |
-| `pgw key` | Управление ключом: `create`, `status`, `rotate` |
+| `allonym detect` | Диагностика: метаданные найденных сущностей без исходных значений |
+| `allonym prepare` | Подготовка `prompt.txt`, `manifest.json` и `route.json` |
+| `allonym restore` | Восстановление исходных значений из ответа LLM |
+| `allonym key` | Управление ключом: `create`, `status`, `rotate` |
 
 Минимальный сквозной цикл:
 
 ```bash
-pgw prepare --signing-profile ./signing-profile input.txt --out ./pgw_out
+allonym prepare --signing-profile ./signing-profile input.txt --out ./pgw_out
 # передать содержимое ./pgw_out/prompt.txt во внешнюю модель,
 # ответ сохранить в llm_reply.txt
-pgw restore --signing-profile ./signing-profile llm_reply.txt --route ./pgw_out/route.json --out restored.txt
+allonym restore --signing-profile ./signing-profile llm_reply.txt --route ./pgw_out/route.json --out restored.txt
 ```
 
 После успешной подготовки локально просмотрите `prompt.txt` перед любой
@@ -182,8 +182,10 @@ pgw restore --signing-profile ./signing-profile llm_reply.txt --route ./pgw_out/
 только явным `--lenient` и не делает ответ модели доверенным.
 
 Единственный источник актуального синтаксиса команд и параметров —
-`pgw --describe`; интерактивные подсказки дают `pgw --help` и
-`pgw <команда> --help`. Проверяемый сквозной сценарий с флагами, кодами
+`allonym --describe`; интерактивные подсказки дают `allonym --help` и
+`allonym <команда> --help`. Команда `pgw` остаётся совместимым алиасом минимум
+для первых трёх опубликованных релизов Allonym; удаление требует отдельного решения.
+Проверяемый сквозной сценарий с флагами, кодами
 завершения и различиями Bash и PowerShell —
 [`examples/06_cli_round_trip.md`](https://github.com/MRDK80/privacy-gateway/blob/main/examples/06_cli_round_trip.md). Ротация
 ключа — [`examples/05_key_rotation.md`](https://github.com/MRDK80/privacy-gateway/blob/main/examples/05_key_rotation.md). Коды
@@ -198,7 +200,7 @@ pgw restore --signing-profile ./signing-profile llm_reply.txt --route ./pgw_out/
 
 ```python
 from pathlib import Path
-from privacy_gateway import GatewayConfig, PrivacyGateway
+from allonym import GatewayConfig, PrivacyGateway
 
 gateway = PrivacyGateway(GatewayConfig(signing_profile_dir=Path("signing-profile")))
 
@@ -233,7 +235,7 @@ cleanup и остальные гарантии определены в библ�
 - Токены не стабильны между запусками: нумерация ведётся внутри одного
   документа, поэтому `[EMAIL_1]` в разных запусках может означать разные
   значения.
-- `pgw detect` — диагностика, а не разрешение на отправку исходного текста.
+- `allonym detect` — диагностика, а не разрешение на отправку исходного текста.
 - Статус `PENDING` не является мягким `OK`: ручная проверка не может
   экспортировать артефакт, который prepare отказался создавать.
 - Защита от TOCTOU при перезаписи требует отдельного подтверждения тестами и

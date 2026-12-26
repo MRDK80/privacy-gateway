@@ -6,12 +6,12 @@ import re
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 
-from privacy_gateway.international_financial import (
+from allonym.international_financial import (
     aba_number,
     sort_code,
     valid_foreign_value,
 )
-from privacy_gateway.models import EntityType
+from allonym.models import EntityType
 
 FINANCIAL_TYPES = frozenset(
     {

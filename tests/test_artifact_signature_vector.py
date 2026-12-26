@@ -4,8 +4,8 @@ import hashlib
 import tomllib
 from pathlib import Path
 
-from privacy_gateway.artifact_signing import read_signed_manifest, read_signed_route
-from privacy_gateway.signing_keys import SigningKeys
+from allonym.artifact_signing import read_signed_manifest, read_signed_route
+from allonym.signing_keys import SigningKeys
 
 
 def test_openssl_wire_vector(tmp_path: Path) -> None:

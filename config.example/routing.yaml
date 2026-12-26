@@ -1,4 +1,4 @@
-# routing.yaml — конфигурация маршрутизации Privacy Gateway, формат Э6.
+# routing.yaml — конфигурация маршрутизации Allonym, формат Э6.
 # Секреты всегда блокируются независимо от этого файла (fail closed).
 
 output_dir: "./pgw_out"

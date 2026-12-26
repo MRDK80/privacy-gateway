@@ -15,14 +15,14 @@ from unittest.mock import patch
 
 import pytest
 
-from privacy_gateway.crypto import generate_key
-from privacy_gateway.exceptions import (
+from allonym.crypto import generate_key
+from allonym.exceptions import (
     ConfigurationError,
     DetectionError,
     KeyStoreError,
 )
-from privacy_gateway.facade import GatewayConfig, PrivacyGateway
-from privacy_gateway.keystore import KeyNotFoundError, KeystoreError
+from allonym.facade import GatewayConfig, PrivacyGateway
+from allonym.keystore import KeyNotFoundError, KeystoreError
 
 SYNTH_EMAIL = "user@example.com"  # pragma: allowlist secret
 SYNTH_IP = "192.0.2.10"
@@ -43,7 +43,7 @@ def fernet_key() -> bytes:
 @pytest.fixture()
 def mock_keyring(fernet_key: bytes) -> Iterator[bytes]:
     """Подменяет получение ключа без обращения к системному keyring."""
-    with patch("privacy_gateway.keystore.get_key", return_value=fernet_key):
+    with patch("allonym.keystore.get_key", return_value=fernet_key):
         yield fernet_key
 
 
@@ -182,7 +182,7 @@ def test_prepare_without_key_raises_public_error(
 ) -> None:
     """Отсутствие ключа транслируется в публичную ошибку хранилища ключей."""
     with patch(
-        "privacy_gateway.keystore.get_key",
+        "allonym.keystore.get_key",
         side_effect=KeyNotFoundError("no key"),
     ):
         with pytest.raises(KeyStoreError) as exc_info:
@@ -303,7 +303,7 @@ def test_native_keyring_error_has_safe_category(
     signing_profile: Path, tmp_path: Path
 ) -> None:
     with patch(
-        "privacy_gateway.keystore.get_key", side_effect=OSError(SYNTH_EMAIL)
+        "allonym.keystore.get_key", side_effect=OSError(SYNTH_EMAIL)
     ):
         with pytest.raises(KeyStoreError) as error:
             _gateway(signing_profile, tmp_path).prepare(SYNTH_TEXT)

@@ -20,10 +20,12 @@ retaining containment, private-file, symlink, encoding and anchor checks. It doe
 not establish remote availability or semantic translation equivalence. Other
 paired guides retain directory-relative links.
 
-The English candidate documents must reach main through a separately approved
-roadmap merge before release-facing links can be declared current on main. The
-source-install commands are pinned to the delivered #122 integration commit;
+The Allonym documents must reach main through a separately approved roadmap
+merge before release-facing links can be declared current on main. The
+source-install commands must be pinned to the checked Allonym source commit;
 README and INSTALLATION pins and both language versions stay synchronized.
+The former #122 integration pin documents the pre-rename package and must not
+be presented as an Allonym installation.
 
 ## Artifact and rendering verification
 
@@ -31,7 +33,7 @@ Run the canonical build/metadata/install verifier from a clean candidate commit,
 using a temporary root outside the checkout:
 
 ```bash
-python tools/verify_package_build.py --temp-root /tmp/pgw-package-page-build
+python tools/verify_package_build.py --temp-root /tmp/allonym-package-page-build
 ```
 
 It builds sdist then wheel from that sdist and checks metadata, exact embedded
@@ -42,7 +44,7 @@ In a separate disposable validation environment install `twine` and
 `readme-renderer[md]`, recording their exact resolved versions. Run only checks:
 
 ```bash
-python -m twine check --strict /tmp/pgw-package-page-build/pgw-build-normal/dist/*
+python -m twine check --strict /tmp/allonym-package-page-build/allonym-build-normal/dist/*
 ```
 
 Extract the root PKG-INFO long description from sdist and METADATA long description
@@ -59,5 +61,6 @@ Local HTML rendering is not an exact preview of every future PyPI UI/style chang
 remain authoritative. Environment protection, exact source/tag/version, artifact
 identity/digest and owner publication approval are still required. This task does
 not dispatch publishing, create/move tags, create releases, change settings,
-increment the version or upload anything to PyPI. Existing version `0.5.0` and
-license/dependency/support metadata remain unchanged.
+increment the version or upload anything to PyPI. The next Allonym version is a
+separate release decision; license/dependency/support metadata remain subject
+to the exact candidate checks.

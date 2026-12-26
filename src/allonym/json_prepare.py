@@ -5,30 +5,30 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
-from privacy_gateway import detector, validator
-from privacy_gateway.detector import DetectorConfig, FinancialOverlap
-from privacy_gateway.financial import FINANCIAL_TYPES
-from privacy_gateway.financial_validation import FinancialValidation
-from privacy_gateway.json_document import (
+from allonym import detector, validator
+from allonym.detector import DetectorConfig, FinancialOverlap
+from allonym.financial import FINANCIAL_TYPES
+from allonym.financial_validation import FinancialValidation
+from allonym.json_document import (
     DocumentError,
     JsonNumber,
     JsonValue,
 )
-from privacy_gateway.json_financial import FinancialObject, inspect_object
-from privacy_gateway.models import (
+from allonym.json_financial import FinancialObject, inspect_object
+from allonym.models import (
     ConfigurationError,
     DetectedEntity,
     EntityType,
     ProcessingStatus,
     TokenRecord,
 )
-from privacy_gateway.routing import RoutingConfig
-from privacy_gateway.structured_document import (
+from allonym.routing import RoutingConfig
+from allonym.structured_document import (
     StructuredFormat,
     parse_structured,
     serialize_structured,
 )
-from privacy_gateway.tokenizer import PerDocumentStrategy, tokenize
+from allonym.tokenizer import PerDocumentStrategy, tokenize
 
 _RESERVED = re.compile(r"\[[A-Za-z][A-Za-z0-9_]*_[0-9]+\]")
 _BRACKETS = re.compile(r"\[[^\[\]]*\]")

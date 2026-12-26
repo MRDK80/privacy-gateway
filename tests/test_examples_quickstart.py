@@ -15,7 +15,7 @@ from unittest.mock import patch
 
 import pytest
 
-from privacy_gateway.crypto import generate_key
+from allonym.crypto import generate_key
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 EXAMPLE_PATH = REPO_ROOT / "examples" / "01_quickstart.py"
@@ -55,8 +55,8 @@ def test_quickstart_reports_expected_invariants(
     """Пример завершается кодом 0 и печатает ожидаемые инварианты."""
     key = generate_key()
     with (
-        patch("privacy_gateway.keystore.get_key", return_value=key),
-        patch("privacy_gateway.restore.get_all_keys", return_value=[key]),
+        patch("allonym.keystore.get_key", return_value=key),
+        patch("allonym.restore.get_all_keys", return_value=[key]),
         pytest.raises(SystemExit) as excinfo,
     ):
         _run_example()
@@ -75,8 +75,8 @@ def test_quickstart_output_hides_sensitive_data(
     """Вывод примера не раскрывает значения, пути и артефакты."""
     key = generate_key()
     with (
-        patch("privacy_gateway.keystore.get_key", return_value=key),
-        patch("privacy_gateway.restore.get_all_keys", return_value=[key]),
+        patch("allonym.keystore.get_key", return_value=key),
+        patch("allonym.restore.get_all_keys", return_value=[key]),
         pytest.raises(SystemExit),
     ):
         _run_example()
@@ -92,9 +92,9 @@ def test_discard_runs_when_processing_fails(sandbox: Path) -> None:
     """При исключении рабочий каталог всё равно освобождается."""
     key = generate_key()
     with (
-        patch("privacy_gateway.keystore.get_key", return_value=key),
+        patch("allonym.keystore.get_key", return_value=key),
         patch(
-            "privacy_gateway.facade.PrivacyGateway.restore",
+            "allonym.facade.PrivacyGateway.restore",
             side_effect=RuntimeError("сбой обработчика"),
         ),
         pytest.raises(RuntimeError),

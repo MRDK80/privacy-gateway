@@ -14,7 +14,7 @@ from tools.verify_package_build import (
 
 ROOT = Path(__file__).resolve().parents[1]
 PYPROJECT = ROOT / "pyproject.toml"
-DIST_INFO = "privacy_gateway-0.5.0.dist-info"
+DIST_INFO = "allonym-0.5.0.dist-info"
 LICENSE_PATH = f"{DIST_INFO}/licenses/LICENSE"
 
 

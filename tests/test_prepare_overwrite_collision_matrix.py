@@ -32,11 +32,11 @@ from pathlib import Path
 
 import pytest
 
-from privacy_gateway import pipeline as pipeline_mod
-from privacy_gateway.crypto import generate_key
-from privacy_gateway.models import ProcessingStatus
-from privacy_gateway.pipeline import PipelineResult, prepare_pipeline
-from privacy_gateway.routing import load_routing_config
+from allonym import pipeline as pipeline_mod
+from allonym.crypto import generate_key
+from allonym.models import ProcessingStatus
+from allonym.pipeline import PipelineResult, prepare_pipeline
+from allonym.routing import load_routing_config
 
 SYNTH_EMAIL = "user@example.com"  # pragma: allowlist secret
 SYNTH_IP = "192.0.2.10"  # pragma: allowlist secret

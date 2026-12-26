@@ -22,7 +22,7 @@ from typing import Protocol, cast
 
 import keyring
 
-from privacy_gateway.crypto import generate_key
+from allonym.crypto import generate_key
 
 # ---------------------------------------------------------------------------
 # Константы

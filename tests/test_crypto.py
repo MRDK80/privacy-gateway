@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from privacy_gateway.crypto import DecryptionError, decrypt, encrypt, generate_key
-from privacy_gateway.models import ConfigurationError
+from allonym.crypto import DecryptionError, decrypt, encrypt, generate_key
+from allonym.models import ConfigurationError
 
 
 def test_encrypt_decrypt_roundtrip() -> None:

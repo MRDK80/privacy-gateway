@@ -1,7 +1,7 @@
-"""Stable public exceptions for Privacy Gateway integrations.
+"""Stable public exceptions for Allonym integrations.
 
 Import from the top-level package, for example:
-    from privacy_gateway import IntegrityError, PrivacyGatewayError
+    from allonym import IntegrityError, PrivacyGatewayError
 
 All public errors derive from PrivacyGatewayError. Internal exceptions are not
 public contracts; the facade maps them using raise PublicError(...) from exc.

@@ -37,14 +37,14 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from privacy_gateway.artifact_signing import (
+from allonym.artifact_signing import (
     SIGNED_ROUTE_VERSION,
     STRUCTURED_ROUTE_FORMATS,
     sign_route,
     signature_path,
     signing_profile,
 )
-from privacy_gateway.detector import (
+from allonym.detector import (
     DetectorConfig,
     FinancialOverlap,
     covers_span,
@@ -54,29 +54,29 @@ from privacy_gateway.detector import (
     load_config,
     supplemental_masks,
 )
-from privacy_gateway.financial import FINANCIAL_TYPES
-from privacy_gateway.financial_validation import FinancialValidation
-from privacy_gateway.json_document import DocumentError, JsonValue
-from privacy_gateway.json_prepare import (
+from allonym.financial import FINANCIAL_TYPES
+from allonym.financial_validation import FinancialValidation
+from allonym.json_document import DocumentError, JsonValue
+from allonym.json_prepare import (
     ProtectedContent,
     ProtectionError,
     protect_document,
 )
-from privacy_gateway.keystore import (
+from allonym.keystore import (
     get_key as get_key,  # noqa: F401 — top-level import required for patch()
 )
-from privacy_gateway.manifest import build_manifest, serialize_manifest
-from privacy_gateway.models import (
+from allonym.manifest import build_manifest, serialize_manifest
+from allonym.models import (
     ConfigurationError,
     EntityType,
     InputError,
     ProcessingStatus,
 )
-from privacy_gateway.publish import publish_temp
-from privacy_gateway.routing import RoutingConfig
-from privacy_gateway.structured_document import DocumentFormat, parse_structured_source
-from privacy_gateway.tokenizer import PerDocumentStrategy, tokenize
-from privacy_gateway.validator import validate
+from allonym.publish import publish_temp
+from allonym.routing import RoutingConfig
+from allonym.structured_document import DocumentFormat, parse_structured_source
+from allonym.tokenizer import PerDocumentStrategy, tokenize
+from allonym.validator import validate
 
 
 @dataclass

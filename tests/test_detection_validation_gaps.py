@@ -2,10 +2,10 @@
 
 import pytest
 
-from privacy_gateway.detector import DetectorConfig, detect_entities
-from privacy_gateway.models import ProcessingStatus
-from privacy_gateway.pipeline import PipelineResult, _protect_text
-from privacy_gateway.routing import RoutingConfig
+from allonym.detector import DetectorConfig, detect_entities
+from allonym.models import ProcessingStatus
+from allonym.pipeline import PipelineResult, _protect_text
+from allonym.routing import RoutingConfig
 
 
 @pytest.mark.parametrize("language", ("RU", "EN"))

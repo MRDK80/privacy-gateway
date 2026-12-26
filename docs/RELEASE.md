@@ -8,7 +8,8 @@
 ## Разрешения и предварительные действия владельца
 
 До production run нужны отдельные решения актуальных SHA и версии, main merge,
-создание неизменяемого tag/release и фактическая публикация. Версия берётся
+переименование репозитория в `MRDK80/allonym`, создание неизменяемого
+tag/release и фактическая публикация. Версия берётся
 только из литерала package `__version__`, в этой задаче она не меняется.
 
 После явного разрешения настроек владелец должен настроить:
@@ -16,10 +17,12 @@
 1. GitHub environment `pypi`: required reviewer только User MRDK80 (id53867710),
    self-review разрешён для единственного владельца, **admin bypass запрещён**.
 2. Custom deployment rule — только branch `main`, без tag rules и wildcard.
-3. Trusted Publisher на PyPI: owner MRDK80, repo privacy-gateway,
-   workflow publish-pypi.yml, environment pypi, project privacy-gateway.
-   Сначала проверить владение именем; при создании проекта применяется
-   [pending publisher](https://docs.pypi.org/trusted-publishers/creating-a-project-through-oidc/).
+3. После подтверждённого переименования репозитория — Trusted Publisher на
+   PyPI: owner MRDK80, repo allonym, workflow publish-pypi.yml,
+   environment pypi, project allonym. Сначала проверить доступность имени;
+   для ещё не опубликованного проекта применяется
+   [pending publisher](https://docs.pypi.org/trusted-publishers/creating-a-project-through-oidc/),
+   который **не резервирует** имя до первой успешной публикации.
 
 Настройки не выполняются автоматически этой реализацией. Если API не возвращает
 проверяемое `can_admins_bypass: false`, reviewer или main-only rule, publish
@@ -30,7 +33,8 @@ lock настроек или защитой от последующей комп
 
 ## Непубликующая проверка
 
-Inputs: `mode=dry-run`, точный `source_sha` из MRDK80/privacy-gateway и,
+После переименования репозитория: inputs `mode=dry-run`, точный `source_sha`
+из `MRDK80/allonym` и,
 необязательно, планируемый `tag` вида v + canonical version. Dry-run собирает,
 проверяет и сохраняет evidence без publish job/OIDC и не требует PyPI identity.
 Отсутствие реального tag допускается только в dry-run и отмечается mode в evidence.
@@ -62,6 +66,12 @@ Actual dry-run run ID и оба artifact IDs должны быть сохран�
    API token не используется. Approval workflow не разрешает вводить его fallback.
 6. Проверить первичные job/action result и PyPI filenames/hashes, затем выполнить
    отдельный post-publication smoke #116. Зелёный dry-run не доказывает upload.
+
+Первый функциональный prerelease `allonym` для закрепления имени регулируется
+[#574](https://github.com/MRDK80/privacy-gateway/issues/574): точная версия,
+source SHA, tag и upload требуют отдельного решения. Он не снимает Beta HOLD
+[#554](https://github.com/MRDK80/privacy-gateway/issues/554). Пустой пакет для
+резервирования имени не публикуется.
 
 ## Evidence и recovery
 

@@ -1,7 +1,7 @@
 """Subprocess-тест сквозного CLI-сценария ``examples/06_cli_round_trip.md`` (#102).
 
 Сценарий выполняется так же, как его выполняет пользователь — отдельными
-процессами ``python -m privacy_gateway`` — но в изолированном окружении:
+процессами ``python -m allonym`` — но в изолированном окружении:
 системный keyring, сеть и домашний каталог пользователя не используются.
 
 Изоляция keystore выполняется через ``sitecustomize`` в отдельном
@@ -25,7 +25,7 @@ from unittest.mock import patch
 
 import pytest
 
-from privacy_gateway.crypto import generate_key
+from allonym.crypto import generate_key
 from tests.conftest import _SigningTestBackend, make_signing_profile
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -51,10 +51,10 @@ _SITECUSTOMIZE = """\
 
 import os
 
-import privacy_gateway.keystore as keystore
-import privacy_gateway.pipeline as pipeline
-import privacy_gateway.restore as restore
-import privacy_gateway.signing_keys as signing_keys
+import allonym.keystore as keystore
+import allonym.pipeline as pipeline
+import allonym.restore as restore
+import allonym.signing_keys as signing_keys
 from types import SimpleNamespace
 
 _KEY = os.environ["PGW_TEST_KEY"].encode()
@@ -85,7 +85,7 @@ class Workspace:
     def run(self, *args: str) -> subprocess.CompletedProcess[str]:
         """Запустить CLI отдельным процессом."""
         return subprocess.run(
-            [sys.executable, "-m", "privacy_gateway", *args],
+            [sys.executable, "-m", "allonym", *args],
             capture_output=True,
             text=True,
             encoding="utf-8",
@@ -129,7 +129,7 @@ def workspace(tmp_path: Path) -> Iterator[Workspace]:
     (demo / "request.txt").write_text(SYNTH_REQUEST, encoding="utf-8")
 
     backend = _SigningTestBackend()
-    with patch("privacy_gateway.signing_keys._get_backend", return_value=backend):
+    with patch("allonym.signing_keys._get_backend", return_value=backend):
         make_signing_profile(tmp_path / "profile")
     [(slot, username)] = backend.values
     env = dict(os.environ)
@@ -245,7 +245,7 @@ def test_documented_local_move_restores_from_other_cwd(workspace: Workspace) -> 
     relocated = workspace.demo / "restored_after_move.txt"
     second = subprocess.run(
         [
-            sys.executable, "-m", "privacy_gateway", "restore", "reply.txt",
+            sys.executable, "-m", "allonym", "restore", "reply.txt",
             "--signing-profile", "../profile", "--route", "moved-work/route.json",
             "--out", "restored_after_move.txt",
         ],

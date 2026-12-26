@@ -30,8 +30,9 @@ from unittest.mock import patch
 
 import pytest
 
-from privacy_gateway.keystore import KeyExistsError
-from privacy_gateway.models import RestoreStrictError
+from allonym import keystore
+from allonym.keystore import KeyExistsError
+from allonym.models import RestoreStrictError
 from tests.conftest import run_cli
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -114,7 +115,7 @@ def test_duplicate_create_exit_code_matches_docs(
 ) -> None:
     """Повторный pgw key create завершается кодом 3 без пустого stderr."""
     with patch(
-        "privacy_gateway.keystore.create_key",
+        "allonym.keystore.create_key",
         side_effect=KeyExistsError("Ключ уже существует."),
     ):
         code = run_cli("key", "create")
@@ -132,7 +133,7 @@ def test_strict_restore_exit_code_matches_docs(
     reply = tmp_path / "reply.txt"
     reply.write_text("[EMAIL_1]", encoding="utf-8")
     with patch(
-        "privacy_gateway.restore.restore_text",
+        "allonym.restore.restore_text",
         side_effect=RestoreStrictError("строгий отказ"),
     ):
         code = run_cli("restore", str(reply), "--route", str(tmp_path / "route.json"))
@@ -143,9 +144,10 @@ def test_strict_restore_exit_code_matches_docs(
 
 @pytest.mark.parametrize("relative_path", ACTIVE_DOCS)
 def test_active_docs_do_not_promise_key_delete(relative_path: str) -> None:
-    """Активные документы не обещают CLI-команду pgw key delete."""
+    """Активные документы не обещают CLI-команду key delete."""
     text = (REPO_ROOT / relative_path).read_text(encoding="utf-8")
     assert "pgw key delete" not in text, relative_path
+    assert "allonym key delete" not in text, relative_path
 
 
 def test_active_docs_mention_every_shipped_key_subcommand(
@@ -164,14 +166,27 @@ def test_security_doc_references_strict_exit_code_decisions() -> None:
     assert {"ADR-21", "ADR-47"} <= set(re.findall(r"ADR-\d+", text))
 
 
+def test_architecture_records_retained_keyring_identifiers() -> None:
+    """Документ и код сохраняют принятые ADR-568 имена системных ключей."""
+    identifiers = (
+        keystore._SERVICE,
+        keystore._ACTIVE_KEY,
+        keystore._RETIRED_KEY,
+    )
+    assert identifiers == ("privacy_gateway", "fernet_key", "fernet_key_retired")
+    text = (REPO_ROOT / "docs" / "ARCHITECTURE.md").read_text(encoding="utf-8")
+    assert "ADR-568" in text
+    assert all(f"`{identifier}`" in text for identifier in identifiers)
+
+
 def test_rotation_example_mentions_every_shipped_key_subcommand(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """Пример ротации упоминает каждую поставленную подкоманду pgw key."""
+    """Пример ротации упоминает каждую поставленную подкоманду allonym key."""
     subcommands = _key_subcommands(capsys)
     text = _rotation_example_text()
     for name in sorted(subcommands):
-        assert f"pgw key {name}" in text, name
+        assert f"allonym key {name}" in text, name
 
 
 def test_rotation_example_states_bounded_retention() -> None:

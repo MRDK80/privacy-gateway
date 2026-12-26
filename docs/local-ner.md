@@ -15,7 +15,7 @@ The directory is resolved relative to the YAML file. Supply the exact
 `Gather.onnx` and `tokenizer.json` from the approved evaluation bundle.
 The operator installs ONNX Runtime 1.23.2, tokenizers 0.22.2, spaCy 3.8.18
 and both `ru_core_news_sm` and `en_core_web_sm` 3.8.0 into the same
-environment as Privacy Gateway. Use a separately prepared offline wheelhouse
+environment as Allonym. Use a separately prepared offline wheelhouse
 and preserve the model license notices described in ADR-463 and the
 installed spaCy model packages. Base installation has no NER extra.
 

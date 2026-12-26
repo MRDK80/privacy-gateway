@@ -3,7 +3,7 @@
 [English](DEPENDENCIES.md) | [Русский](DEPENDENCIES.ru.md)
 
 [pyproject.toml](../pyproject.toml) defines the installation requirements. The base
-package provides the `pgw` CLI and public library API. Key operations additionally
+package provides the `allonym` CLI, a `pgw` compatibility command, and public library API. Key operations additionally
 need an available allowed system keyring backend; installing the Python package
 does not configure that system service.
 
@@ -31,7 +31,7 @@ compatibility `requires-python >=3.11` does not expand that support list.
 <!-- pgw-section: optional-boundary -->
 ## Base and extras
 
-Base imports and `pgw --help` use the runtime requirements above without selecting
+Base imports and `allonym --help` use the runtime requirements above without selecting
 a system keyring backend or operating on keys. Subprocess tests enforce that
 boundary. The only declared extra is `dev`; it adds development tools, not product
 features. No product extras are declared. The [opt-in local NER](local-ner.md)
@@ -52,7 +52,7 @@ backend selection.
 
 These complement `tools/verify_package_build.py`, which installs wheel and sdist
 in two separate clean venvs. It checks modules, `py.typed`, license/build metadata
-and absence of known private/cache/environment paths, then runs installed `pgw`,
+and absence of known private/cache/environment paths, then runs installed `allonym`,
 compares versions and performs a synthetic API round trip outside checkout.
 Network access and system-keyring selection are forbidden in that smoke; keys
 exist only in memory and key access is replaced by local test doubles. Membership
@@ -74,7 +74,7 @@ keyring operation.
 <!-- pgw-section: diagnostics -->
 ## Safe initial diagnostics
 
-[ADR-113](ADR-113-safe-doctor.md) defines doctor; `pgw --describe` gives current
+[ADR-113](ADR-113-safe-doctor.md) defines doctor; `allonym --describe` gives current
 syntax. It checks installation, required imports, supported Python and capability
 of the platform's standard keyring. Configuration is checked only when explicitly
 selected. There is no automatic repair, extra installation, key read or report
@@ -103,7 +103,7 @@ unlocking; external networking is forbidden. The child check has one 5-second
 wait and 1024 output bytes, no retry; failure/timeout gives WARNING.
 
 Read-only covers diagnostic checks, user data, configuration and keyring. Ordinary
-`pgw doctor` may create standard Python `__pycache__` during imports. To exclude
-those writes, use `python -B -m privacy_gateway doctor` with the selected
+`allonym doctor` may create standard Python `__pycache__` during imports. To exclude
+those writes, use `python -B -m allonym doctor` with the selected
 environment's interpreter. This does not promise zero writes by the process or
 OS; see the exact boundary in ADR-113.

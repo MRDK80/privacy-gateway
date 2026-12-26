@@ -11,7 +11,7 @@ from math import ceil
 from pathlib import Path
 from time import perf_counter_ns, process_time_ns
 
-from privacy_gateway.detector import detect_entities, load_config
+from allonym.detector import detect_entities, load_config
 
 FIXTURES = Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "ner"
 SPLITS = ("tuning", "held-out")

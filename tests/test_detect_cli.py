@@ -14,7 +14,7 @@ _FIXTURES = Path(__file__).parent / "fixtures" / "synthetic"
 def _run(*args: str) -> subprocess.CompletedProcess[str]:
     """Вызвать CLI как отдельный процесс."""
     return subprocess.run(
-        [sys.executable, "-m", "privacy_gateway", *args],
+        [sys.executable, "-m", "allonym", *args],
         capture_output=True,
         text=True,
         encoding="utf-8",

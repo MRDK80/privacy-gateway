@@ -3,7 +3,7 @@ requires = ["setuptools>=77.0.3", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "privacy-gateway"
+name = "allonym"
 dynamic = ["version"]
 description = "Local pseudonymization of text before external language-model processing."
 requires-python = ">=3.11"
@@ -49,16 +49,17 @@ Issues = "https://github.com/MRDK80/privacy-gateway/issues"
 Changelog = "https://github.com/MRDK80/privacy-gateway/blob/main/CHANGELOG.md"
 
 [project.scripts]
-pgw = "privacy_gateway.bootstrap:main"
+allonym = "allonym.bootstrap:main"
+pgw = "allonym.bootstrap:main"
 
 [tool.setuptools.dynamic]
-version = {attr = "privacy_gateway.__version__"}
+version = {attr = "allonym.__version__"}
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.setuptools.package-data]
-privacy_gateway = ["py.typed"]
+allonym = ["py.typed"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -73,7 +74,7 @@ extend-exclude = [".venv", "build", "dist"]
 select = ["E", "F", "I", "UP"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["privacy_gateway"]
+known-first-party = ["allonym"]
 
 [tool.mypy]
 python_version = "3.11"

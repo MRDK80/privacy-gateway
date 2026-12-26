@@ -3,9 +3,9 @@
 Пример запускается так же, как его запускает пользователь, но в
 изолированном окружении: без сети, без реального системного keyring и без
 домашнего каталога пользователя. Ключи подменяются в двух точках:
-``prepare`` берёт активный ключ через ``privacy_gateway.keystore.get_key``,
+``prepare`` берёт активный ключ через ``allonym.keystore.get_key``,
 а ``restore`` — через ``get_all_keys``, импортированный в модуль
-``privacy_gateway.restore``. Сравнения с синтетическими значениями
+``allonym.restore``. Сравнения с синтетическими значениями
 выполняются через булев флаг, чтобы значение не попало в отчёт pytest.
 """
 
@@ -22,8 +22,8 @@ from unittest.mock import patch
 
 import pytest
 
-from privacy_gateway import GatewayConfig, PrivacyGateway, StrictTokenError
-from privacy_gateway.crypto import generate_key
+from allonym import GatewayConfig, PrivacyGateway, StrictTokenError
+from allonym.crypto import generate_key
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 EXAMPLE_PATH = REPO_ROOT / "examples" / "04_untrusted_response.py"
@@ -69,12 +69,12 @@ def _isolated_keys(key: bytes) -> Iterator[None]:
     """Подменить ключи и в ``prepare``, и в ``restore``.
 
     ``restore_text`` вызывает ``get_all_keys`` из пространства имён
-    ``privacy_gateway.restore``, поэтому патч только ``keystore.get_key``
+    ``allonym.restore``, поэтому патч только ``keystore.get_key``
     оставил бы обращение к системному keyring.
     """
     with (
-        patch("privacy_gateway.keystore.get_key", return_value=key),
-        patch("privacy_gateway.restore.get_all_keys", return_value=[key]),
+        patch("allonym.keystore.get_key", return_value=key),
+        patch("allonym.restore.get_all_keys", return_value=[key]),
     ):
         yield
 

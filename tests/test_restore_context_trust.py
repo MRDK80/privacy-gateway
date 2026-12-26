@@ -16,16 +16,16 @@ from unittest.mock import patch
 
 import pytest
 
-from privacy_gateway import context_trust as trust
-from privacy_gateway.crypto import generate_key
-from privacy_gateway.exceptions import RestoreError
-from privacy_gateway.facade import (
+from allonym import context_trust as trust
+from allonym.crypto import generate_key
+from allonym.exceptions import RestoreError
+from allonym.facade import (
     CONTEXT_FORMAT_VERSION,
     GatewayConfig,
     PrivacyGateway,
     RestoreContext,
 )
-from privacy_gateway.keystore import KeyNotFoundError
+from allonym.keystore import KeyNotFoundError
 
 SYNTH_EMAIL = "user@example.com"  # pragma: allowlist secret
 SYNTH_IP = "192.0.2.10"
@@ -43,9 +43,9 @@ def fernet_key() -> bytes:
 @pytest.fixture()
 def mock_keyring(fernet_key: bytes) -> Iterator[bytes]:
     """Подменяет доступ к ключам в подготовке и восстановлении."""
-    with patch("privacy_gateway.keystore.get_key", return_value=fernet_key):
+    with patch("allonym.keystore.get_key", return_value=fernet_key):
         with patch(
-            "privacy_gateway.restore.get_all_keys",
+            "allonym.restore.get_all_keys",
             return_value=[fernet_key],
         ):
             yield fernet_key
@@ -154,11 +154,11 @@ def test_discard_works_without_keystore(
     workspace = _workspace_of(base)
 
     with patch(
-        "privacy_gateway.keystore.get_all_keys",
+        "allonym.keystore.get_all_keys",
         side_effect=KeyNotFoundError("no key"),
     ):
         with patch(
-            "privacy_gateway.keystore.get_key",
+            "allonym.keystore.get_key",
             side_effect=KeyNotFoundError("no key"),
         ):
             gateway.discard(prepared.context)

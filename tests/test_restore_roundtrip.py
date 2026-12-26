@@ -16,9 +16,9 @@ from unittest.mock import patch
 
 import pytest
 
-from privacy_gateway.crypto import generate_key
-from privacy_gateway.models import ConfigurationError, RestoreStrictError
-from privacy_gateway.restore import restore_text
+from allonym.crypto import generate_key
+from allonym.models import ConfigurationError, RestoreStrictError
+from allonym.restore import restore_text
 
 # ---------------------------------------------------------------------------
 # Synthetic test data (not real PII)
@@ -50,8 +50,8 @@ def fernet_key() -> bytes:
 @pytest.fixture()
 def mock_keyring(fernet_key: bytes) -> Iterator[bytes]:
     """Подменяет get_all_keys в pipeline и restore без обращения к реальному keyring."""
-    with patch("privacy_gateway.pipeline.get_key", return_value=fernet_key):
-        with patch("privacy_gateway.restore.get_all_keys", return_value=[fernet_key]):
+    with patch("allonym.pipeline.get_key", return_value=fernet_key):
+        with patch("allonym.restore.get_all_keys", return_value=[fernet_key]):
             yield fernet_key
 
 
@@ -59,9 +59,9 @@ def _run_prepare(
     signing_profile: Path, tmp_path: Path, key: bytes, text: str = SYNTH_TEXT
 ) -> Path:
     """Запустить prepare_pipeline и вернуть out_dir. Проверяет статус OK."""
-    from privacy_gateway.models import ProcessingStatus
-    from privacy_gateway.pipeline import prepare_pipeline
-    from privacy_gateway.routing import load_routing_config
+    from allonym.models import ProcessingStatus
+    from allonym.pipeline import prepare_pipeline
+    from allonym.routing import load_routing_config
 
     out_dir = tmp_path / "out"
     cfg = load_routing_config(None)
@@ -295,8 +295,8 @@ def test_accepts_signed_format(
 
 def test_accepts_format_version_1_0(tmp_path: Path, fernet_key: bytes) -> None:
     """format_version 1.0 не требует manifest_sha256; restore работает."""
-    from privacy_gateway.manifest import build_manifest, save_manifest
-    from privacy_gateway.models import EntityType, TokenRecord
+    from allonym.manifest import build_manifest, save_manifest
+    from allonym.models import EntityType, TokenRecord
 
     key = fernet_key
     records = [
@@ -323,7 +323,7 @@ def test_accepts_format_version_1_0(tmp_path: Path, fernet_key: bytes) -> None:
     route_path = out_dir / "route.json"
     route_path.write_text(json.dumps(route_data), encoding="utf-8")
 
-    with patch("privacy_gateway.restore.get_all_keys", return_value=[key]):
+    with patch("allonym.restore.get_all_keys", return_value=[key]):
         result = restore_text("Contact: [EMAIL_1]", route_path, legacy_unsigned=True)
 
     assert result.restored_text is not None
@@ -350,7 +350,7 @@ def test_rejects_unknown_format_version(tmp_path: Path) -> None:
 
     decrypt_called = []
     with patch(
-        "privacy_gateway.restore.decode_manifest",
+        "allonym.restore.decode_manifest",
         side_effect=lambda *a, **kw: decrypt_called.append(True),
     ):
         with pytest.raises(
@@ -389,11 +389,11 @@ def test_integrity_checked_before_decrypt(
         return [key]
 
     with patch(
-        "privacy_gateway.restore.get_all_keys",
+        "allonym.restore.get_all_keys",
         side_effect=_record_get_all_keys,
     ):
         with patch(
-            "privacy_gateway.restore.decode_manifest",
+            "allonym.restore.decode_manifest",
             side_effect=lambda *a, **kw: load_manifest_called.append(True),
         ):
             with pytest.raises(ConfigurationError):
@@ -442,8 +442,8 @@ def test_swapped_manifest_rejected(
 
 def test_manifest_path_resolution(tmp_path: Path, fernet_key: bytes) -> None:
     """Относительный manifest_path вычисляется от каталога route.json, не от cwd."""
-    from privacy_gateway.manifest import build_manifest, save_manifest
-    from privacy_gateway.models import EntityType, TokenRecord
+    from allonym.manifest import build_manifest, save_manifest
+    from allonym.models import EntityType, TokenRecord
 
     key = fernet_key
     records = [
@@ -475,7 +475,7 @@ def test_manifest_path_resolution(tmp_path: Path, fernet_key: bytes) -> None:
     original_cwd = Path.cwd()
     try:
         os.chdir(tmp_path)
-        with patch("privacy_gateway.restore.get_all_keys", return_value=[key]):
+        with patch("allonym.restore.get_all_keys", return_value=[key]):
             result = restore_text("[EMAIL_1]", route_path, legacy_unsigned=True)
     finally:
         os.chdir(original_cwd)
@@ -500,7 +500,7 @@ def test_wrong_key_readable_error(
 
     wrong_key = generate_key()
 
-    with patch("privacy_gateway.restore.get_all_keys", return_value=[wrong_key]):
+    with patch("allonym.restore.get_all_keys", return_value=[wrong_key]):
         with pytest.raises(ConfigurationError) as exc_info:
             restore_text(prompt, route_path, signing_profile_dir=signing_profile)
 

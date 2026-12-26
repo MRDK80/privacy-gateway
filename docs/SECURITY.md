@@ -2,7 +2,7 @@
 
 [English](SECURITY.md) | [Русский](SECURITY.ru.md)
 
-This document describes Privacy Gateway's threat model, disk artifacts, key
+This document describes Allonym's threat model, disk artifacts, key
 handling and vulnerability reporting. It reduces accidental disclosure risk;
 pseudonymization is reversible and is not guaranteed anonymization.
 
@@ -142,10 +142,10 @@ not access-control obligations or crash-durability guarantees.
 Keys reside in SecretService (Linux), macOS Keychain or Windows Credential Vault;
 backend selection is checked against the allowlist. Never log keys or put them in
 repr/str or repository files. OS-account permissions govern keyring access;
-Privacy Gateway does not configure them. After compromise, rotate and re-encrypt
+Allonym does not configure them. After compromise, rotate and re-encrypt
 or destroy affected manifests; rotation alone does not erase old ciphertext.
 
-`pgw key rotate` creates a new active key and carries the previous key as retired
+`allonym key rotate` creates a new active key and carries the previous key as retired
 (ADR-22/ADR-23). Restore can read the previous generation without manual
 re-encryption. Only one retired key is supported. After two rotations, the oldest
 manifests cannot be read through the normal API (`DecryptionError`).

@@ -6,7 +6,7 @@ on synthetic text without network calls. Only protected ``prepared.text`` is
 passed to the provider substitute; never context, manifests, keys or source text.
 
 Run from the repository root: python examples/01_quickstart.py
-An active system-keyring key is required for manual runs: ``pgw key create``.
+An active system-keyring key is required for manual runs: ``allonym key create``.
 Tests substitute a synthetic in-memory key instead of using the real keyring.
 Select a provisioned signing profile with PGW_EXAMPLE_SIGNING_PROFILE.
 The default example path is ./signing-profile.
@@ -18,7 +18,7 @@ import os
 import tempfile
 from pathlib import Path
 
-from privacy_gateway import GatewayConfig, PreparedPayload, PrivacyGateway
+from allonym import GatewayConfig, PreparedPayload, PrivacyGateway
 
 ENTITIES_CONFIG = Path("config.example") / "entities.yaml"
 

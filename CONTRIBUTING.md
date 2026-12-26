@@ -92,8 +92,8 @@ cmd.exe instructions are not supplied because they were not verified.
 ### Package version and build metadata
 
 The only version source is the simple string literal `__version__` in
-`src/privacy_gateway/__init__.py`. pyproject uses dynamic version lookup through
-`privacy_gateway.__version__` (ADR-81/#81); do not edit another version field.
+`src/allonym/__init__.py`. pyproject uses dynamic version lookup through
+`allonym.__version__` (ADR-81/#81); do not edit another version field.
 
 - Keep a plain literal readable by ast.literal_eval, not concatenation, calls or
   computation. Otherwise setuptools may try importing an uninstalled package.

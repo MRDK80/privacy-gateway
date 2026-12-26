@@ -5,10 +5,10 @@ from pathlib import Path
 
 import pytest
 
-from privacy_gateway import yaml_document
-from privacy_gateway.json_document import MAX_JSON_BYTES, DocumentError, JsonNumber
-from privacy_gateway.structured_document import serialize_structured
-from privacy_gateway.yaml_document import parse_yaml_document
+from allonym import yaml_document
+from allonym.json_document import MAX_JSON_BYTES, DocumentError, JsonNumber
+from allonym.structured_document import serialize_structured
+from allonym.yaml_document import parse_yaml_document
 
 
 def test_owner_accepted_bilingual_example() -> None:

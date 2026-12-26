@@ -12,7 +12,7 @@ from pathlib import Path
 from time import perf_counter_ns, process_time_ns
 from typing import cast
 
-from privacy_gateway.detector import detect_entities, load_config
+from allonym.detector import detect_entities, load_config
 from tools.ner_baseline import (
     FIXTURES,
     LANGUAGES,

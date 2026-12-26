@@ -11,8 +11,8 @@ from unittest.mock import patch
 
 import pytest
 
-from privacy_gateway.keystore import KeyExistsError, KeyNotFoundError, KeystoreError
-from privacy_gateway.models import (
+from allonym.keystore import KeyExistsError, KeyNotFoundError, KeystoreError
+from allonym.models import (
     ConfigurationError,
     InputError,
     InputSource,
@@ -20,15 +20,15 @@ from privacy_gateway.models import (
     ProcessingStatus,
     RestoreStrictError,
 )
-from privacy_gateway.pipeline import PipelineResult
-from privacy_gateway.restore import RestoreError, RestoreResult
+from allonym.pipeline import PipelineResult
+from allonym.restore import RestoreError, RestoreResult
 
 _SECRET = "SYNTHETIC-PRIVATE-VALUE"  # pragma: allowlist secret
 _KEY = b"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="  # pragma: allowlist secret
 
 
 def _run(*argv: str) -> int:
-    from privacy_gateway.cli import main
+    from allonym.cli import main
     with patch.object(sys, "argv", ["pgw", *argv]), pytest.raises(SystemExit) as exc:
         main()
     assert isinstance(exc.value.code, int)
@@ -51,7 +51,7 @@ def _prepare(status: ProcessingStatus) -> PipelineResult:
 
 def _prepare_context(result: PipelineResult) -> Any:
     return patch.multiple(
-        "privacy_gateway.cli",
+        "allonym.cli",
         read_input=lambda *_a, **_k: SimpleNamespace(text=_SECRET, path=Path("in.txt")),
         load_routing_config=lambda _p: SimpleNamespace(
             output_dir="out", overwrite=False
@@ -99,7 +99,7 @@ def test_prepare_states(
 def test_input_error_code_is_independent_of_human_wording(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    import privacy_gateway.cli as cli_module
+    import allonym.cli as cli_module
 
     translated_rule = replace(
         cli_module._INPUT_RULES[0], prefix="Translated input failure"
@@ -118,7 +118,7 @@ def test_input_error_code_is_independent_of_human_wording(
 
 def test_prepare_configuration_error(capsys: pytest.CaptureFixture[str]) -> None:
     with patch.multiple(
-        "privacy_gateway.cli",
+        "allonym.cli",
         read_input=lambda *_a, **_k: SimpleNamespace(text=_SECRET, path=Path("in.txt")),
         load_routing_config=lambda _p: (_ for _ in ()).throw(
             ConfigurationError(_SECRET)
@@ -134,7 +134,7 @@ def test_prepare_configuration_error(capsys: pytest.CaptureFixture[str]) -> None
 def test_restore_requires_out_before_reading(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    with patch("privacy_gateway.cli.read_input") as read_mock:
+    with patch("allonym.cli.read_input") as read_mock:
         assert _run("--json", "restore", "reply", "--route", "route") == 3
     out = capsys.readouterr()
     assert out.err == ""
@@ -151,11 +151,11 @@ def test_restore_success_is_metadata_only(
     result = RestoreResult(restored_text=_SECRET, warnings=[_SECRET], strict=True)
     with (
         patch(
-            "privacy_gateway.cli.read_input",
+            "allonym.cli.read_input",
             return_value=InputText("safe", InputSource.FILE, "utf-8"),
         ),
-        patch("privacy_gateway.restore.restore_text", return_value=result),
-        patch("privacy_gateway.restore.write_restored") as write_mock,
+        patch("allonym.restore.restore_text", return_value=result),
+        patch("allonym.restore.write_restored") as write_mock,
     ):
         assert (
             _run("--json", "restore", "reply", "--route", "route", "--out", path)
@@ -174,11 +174,11 @@ def test_restore_error_code_is_structured_and_safe(
 ) -> None:
     with (
         patch(
-            "privacy_gateway.cli.read_input",
+            "allonym.cli.read_input",
             return_value=InputText(_SECRET, InputSource.FILE, "utf-8"),
         ),
         patch(
-            "privacy_gateway.restore.restore_text",
+            "allonym.restore.restore_text",
             side_effect=RestoreError(_SECRET),
         ),
     ):
@@ -200,11 +200,11 @@ def test_restore_strict_error_is_safe(
 ) -> None:
     with (
         patch(
-            "privacy_gateway.cli.read_input",
+            "allonym.cli.read_input",
             return_value=InputText(_SECRET, InputSource.FILE, "utf-8"),
         ),
         patch(
-            "privacy_gateway.restore.restore_text",
+            "allonym.restore.restore_text",
             side_effect=RestoreStrictError(detail),
         ),
     ):
@@ -226,14 +226,14 @@ def test_restore_write_error_is_safe(
 ) -> None:
     with (
         patch(
-            "privacy_gateway.cli.read_input",
+            "allonym.cli.read_input",
             return_value=InputText("safe", InputSource.FILE, "utf-8"),
         ),
         patch(
-            "privacy_gateway.restore.restore_text",
+            "allonym.restore.restore_text",
             return_value=RestoreResult(restored_text=_SECRET),
         ),
-        patch("privacy_gateway.restore.write_restored", side_effect=failure),
+        patch("allonym.restore.write_restored", side_effect=failure),
     ):
         assert (
             _run("--json", "restore", "reply", "--route", "route", "--out", "out")
@@ -245,9 +245,9 @@ def test_restore_write_error_is_safe(
 
 
 @pytest.mark.parametrize("argv,target,value,expected", [
-    (("key", "create"), "privacy_gateway.keystore.create_key", _KEY, {"created": True}),
-    (("key", "status"), "privacy_gateway.keystore.key_exists", True, {"present": True}),
-    (("key", "rotate"), "privacy_gateway.keystore.rotate_key", _KEY, {"rotated": True}),
+    (("key", "create"), "allonym.keystore.create_key", _KEY, {"created": True}),
+    (("key", "status"), "allonym.keystore.key_exists", True, {"present": True}),
+    (("key", "rotate"), "allonym.keystore.rotate_key", _KEY, {"rotated": True}),
 ])
 def test_key_success_has_no_material(
     argv: tuple[str, str], target: str, value: object,
@@ -262,23 +262,23 @@ def test_key_success_has_no_material(
 
 @pytest.mark.parametrize("argv,target,value,side_effect,exit_code,code", [
     (
-        ("key", "create"), "privacy_gateway.keystore.create_key", None,
+        ("key", "create"), "allonym.keystore.create_key", None,
         KeyExistsError(_SECRET), 3, "key_exists",
     ),
     (
-        ("key", "status"), "privacy_gateway.keystore.key_exists", False,
+        ("key", "status"), "allonym.keystore.key_exists", False,
         None, 3, "key_not_found",
     ),
     (
-        ("key", "rotate"), "privacy_gateway.keystore.rotate_key", None,
+        ("key", "rotate"), "allonym.keystore.rotate_key", None,
         KeyNotFoundError(_SECRET), 4, "key_not_found",
     ),
     (
-        ("key", "rotate"), "privacy_gateway.keystore.rotate_key", None,
+        ("key", "rotate"), "allonym.keystore.rotate_key", None,
         KeystoreError("verification " + _SECRET), 4, "keystore_error",
     ),
     (
-        ("key", "rotate"), "privacy_gateway.keystore.rotate_key", None,
+        ("key", "rotate"), "allonym.keystore.rotate_key", None,
         KeystoreError("prune " + _SECRET), 4, "keystore_error",
     ),
 ])
@@ -321,7 +321,7 @@ def test_json_flag_position_and_detect_scope(
 
 def test_unexpected_error_is_safe(capsys: pytest.CaptureFixture[str]) -> None:
     with patch(
-        "privacy_gateway.keystore.key_exists", side_effect=RuntimeError(_SECRET)
+        "allonym.keystore.key_exists", side_effect=RuntimeError(_SECRET)
     ):
         assert _run("--json", "key", "status") == 1
     out = capsys.readouterr()
@@ -332,7 +332,7 @@ def test_unexpected_error_is_safe(capsys: pytest.CaptureFixture[str]) -> None:
 
 
 def test_public_machine_error_registry_matches_contract() -> None:
-    from privacy_gateway.cli import _JSON_ERROR_CODES
+    from allonym.cli import _JSON_ERROR_CODES
 
     covered_codes = {
         "invalid_arguments",
@@ -375,7 +375,7 @@ def test_profile_is_required_for_signed_operations(
     args = ["--json", command, str(source), "--out", str(out)]
     if command == "restore":
         args.extend(["--route", str(tmp_path / "route.json")])
-    with patch("privacy_gateway.cli.get_key") as key:
+    with patch("allonym.cli.get_key") as key:
         assert _run(*args) == 3
     key.assert_not_called()
     result = capsys.readouterr()
@@ -399,8 +399,8 @@ def test_prepare_signing_key_errors(
     source.write_text("synthetic", encoding="utf-8")
     out = tmp_path / "out"
     with (
-        patch("privacy_gateway.cli.get_key", return_value=_KEY),
-        patch("privacy_gateway.cli.prepare_pipeline", side_effect=failure),
+        patch("allonym.cli.get_key", return_value=_KEY),
+        patch("allonym.cli.prepare_pipeline", side_effect=failure),
     ):
         assert _run(
             "--json", "prepare", str(source), "--signing-profile",
@@ -423,7 +423,7 @@ def test_prepare_backend_failure_is_sanitized(
             "--out", str(out)]
     if machine:
         args.insert(0, "--json")
-    with patch("privacy_gateway.cli.get_key", side_effect=RuntimeError(_SECRET)):
+    with patch("allonym.cli.get_key", side_effect=RuntimeError(_SECRET)):
         assert _run(*args) == 4
     captured = capsys.readouterr()
     assert _SECRET not in captured.err + captured.out

@@ -8,12 +8,12 @@ from unittest.mock import Mock
 
 import pytest
 
-from privacy_gateway import local_ner
-from privacy_gateway.crypto import generate_key
-from privacy_gateway.detector import detect_entities, load_config
-from privacy_gateway.models import ConfigurationError, ProcessingStatus
-from privacy_gateway.pipeline import prepare_pipeline
-from privacy_gateway.routing import RoutingConfig
+from allonym import local_ner
+from allonym.crypto import generate_key
+from allonym.detector import detect_entities, load_config
+from allonym.models import ConfigurationError, ProcessingStatus
+from allonym.pipeline import prepare_pipeline
+from allonym.routing import RoutingConfig
 
 
 def write_config(tmp_path: Path, *, enabled: bool = True, content: str = "") -> Path:
@@ -136,7 +136,7 @@ def test_custom_policy_cannot_leak_recognized_person(
 def test_detect_cli_reports_missing_model(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    from privacy_gateway.cli import main
+    from allonym.cli import main
 
     config = write_config(tmp_path)
     source = tmp_path / "source.txt"
@@ -207,7 +207,7 @@ def test_prepare_masks_selected_rejected_spans(
 ) -> None:
     from threading import Lock
 
-    from privacy_gateway.restore import restore_text
+    from allonym.restore import restore_text
 
     config = write_config(tmp_path)
     start = text.index(surface)
@@ -232,7 +232,7 @@ def test_prepare_masks_selected_rejected_spans(
     assert result.prompt_path is not None and result.route_path is not None
     prompt = result.prompt_path.read_text(encoding="utf-8")
     assert prompt == expected
-    monkeypatch.setattr("privacy_gateway.restore.get_all_keys", lambda: [key])
+    monkeypatch.setattr("allonym.restore.get_all_keys", lambda: [key])
     assert (
         restore_text(
             prompt, result.route_path, signing_profile_dir=signing_profile
@@ -247,7 +247,7 @@ def test_supplemental_mask_preserves_accepted_token_type(
     import json
     from threading import Lock
 
-    from privacy_gateway.restore import restore_text
+    from allonym.restore import restore_text
 
     text = "Asterwick Works. Asterwick Works."
     engine = object.__new__(local_ner._Engine)
@@ -273,7 +273,7 @@ def test_supplemental_mask_preserves_accepted_token_type(
     assert prompt == "[PERSON_1]. [ORG_1]."
     route = json.loads(result.route_path.read_text(encoding="utf-8"))
     assert route["token_counts_by_type"] == {"PERSON": 1, "ORG": 1}
-    monkeypatch.setattr("privacy_gateway.restore.get_all_keys", lambda: [key])
+    monkeypatch.setattr("allonym.restore.get_all_keys", lambda: [key])
     assert (
         restore_text(
             prompt, result.route_path, strict=True, signing_profile_dir=signing_profile
