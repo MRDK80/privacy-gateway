@@ -348,7 +348,7 @@ class PrivacyGateway:
             )
 
         try:
-            protected_text = prompt_path.read_text(encoding="utf-8")
+            protected_text = prompt_path.read_bytes().decode("utf-8")
             token_count = result.token_count
         except (OSError, ValueError) as exc:
             self._remove_workspace(workspace)

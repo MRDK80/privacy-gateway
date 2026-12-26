@@ -115,6 +115,20 @@ def test_round_trip_unicode(
     assert restored.text == SYNTH_UNICODE
 
 
+def test_round_trip_preserves_mixed_crlf_and_lf(
+    signing_profile: Path, tmp_path: Path, mock_keyring: bytes
+) -> None:
+    """The public text API keeps exact line endings across prepare and restore."""
+    source = f"RU: письмо {SYNTH_EMAIL}\r\nEN: reply {SYNTH_EMAIL}\n"
+    gateway = _gateway(signing_profile, tmp_path)
+    prepared = gateway.prepare(source)
+    try:
+        assert "\r\n" in prepared.text
+        assert gateway.restore(prepared.text, context=prepared.context).text == source
+    finally:
+        gateway.discard(prepared.context)
+
+
 def test_round_trip_multiple_values(
     signing_profile: Path,
     tmp_path: Path, mock_keyring: bytes
