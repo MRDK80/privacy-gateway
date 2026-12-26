@@ -206,7 +206,8 @@ if ($LASTEXITCODE -ne 0) { throw 'pip uninstall failed' }
 - For unsupported Python, install 3.11/3.12 and create a new environment rather
   than changing system packages. Investigate missing-dependency FAILURE in the
   selected environment; do not disable TLS or security controls.
-- The sole extra is development-only `dev`, per CONTRIBUTING. No NER/proxy/provider
+- Choose `dev` for development or `ocr` for [local image review](image-ocr.md).
+  No NER/proxy/provider
   extras exist; see [dependencies](DEPENDENCIES.md).
 
 Next: the [synthetic quickstart](../examples/01_quickstart.py) and

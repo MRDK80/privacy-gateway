@@ -54,6 +54,12 @@ def test_catalog_machine_fields_preserve_pretranslation_baseline(
     assert selector["choices"] == ["json", "text", "yaml"]
     assert selector["default"] is None
     prepare["arguments"].remove(selector)
+    # ADR-594 adds a separate human-only command.
+    image = next(
+        command for command in machine["commands"] if command["id"] == "prepare-image"
+    )
+    assert image["output_formats"] == ["human"]
+    machine["commands"].remove(image)
     assert machine == baseline
     assert not re.search("[А-Яа-яЁё]", json.dumps(actual, ensure_ascii=False))
 

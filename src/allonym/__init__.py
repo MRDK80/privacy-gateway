@@ -30,6 +30,8 @@ if TYPE_CHECKING:
         RestoreContext,
         RestoredPayload,
     )
+    from allonym.image_intake import ImageFormat
+    from allonym.image_ocr import ImageOCRConfig, ImageReview
 
 
 _FACADE_EXPORTS = frozenset({
@@ -38,16 +40,24 @@ _FACADE_EXPORTS = frozenset({
 })
 
 
+_IMAGE_EXPORTS = {
+    "ImageFormat": "allonym.image_intake",
+    "ImageOCRConfig": "allonym.image_ocr",
+    "ImageReview": "allonym.image_ocr",
+}
+
+
 def __getattr__(name: str) -> Any:
-    if name not in _FACADE_EXPORTS:
+    module = "allonym.facade" if name in _FACADE_EXPORTS else _IMAGE_EXPORTS.get(name)
+    if module is None:
         raise AttributeError(name)
-    value = getattr(import_module("allonym.facade"), name)
+    value = getattr(import_module(module), name)
     globals()[name] = value
     return value
 
 
 def __dir__() -> list[str]:
-    return sorted(set(globals()) | _FACADE_EXPORTS)
+    return sorted(set(globals()) | _FACADE_EXPORTS | _IMAGE_EXPORTS.keys())
 
 
 __version__ = "0.6.0"
@@ -56,6 +66,9 @@ __all__ = [
     "ConfigurationError",
     "DetectionError",
     "GatewayConfig",
+    "ImageFormat",
+    "ImageOCRConfig",
+    "ImageReview",
     "IntegrityError",
     "KeyStoreError",
     "PreparedPayload",

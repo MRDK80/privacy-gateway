@@ -1549,3 +1549,10 @@ or duration, including refusal rules and frozen-matrix acceptance criteria.
 distribution/import/CLI rename, the `pgw` compatibility window, and the
 protected internal identities that remain stable. Implementation and release
 are separate tasks under [#567](https://github.com/MRDK80/privacy-gateway/issues/567).
+
+## ADR-594. Local image OCR with reviewed text preparation
+
+[ADR-594](ADR-594-local-image-ocr.md) drafts the offline OCR and local review
+contract for a single bounded PNG or JPEG. The first direction reuses existing
+protected text preparation. Image output and pixel restoration require a
+separate decision.

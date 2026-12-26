@@ -52,9 +52,10 @@ See the [security model](https://github.com/MRDK80/allonym/blob/main/docs/SECURI
 [threat-model overview](https://github.com/MRDK80/allonym/blob/main/docs/threat-model.md), and
 [supported entities and detection limits](https://github.com/MRDK80/allonym/blob/main/docs/detection.md).
 
-The only declared optional extra is `dev`, containing development and quality
-tools. The base installation provides both CLI and Library API; no additional
-product extras are declared. See [local NER setup](https://github.com/MRDK80/allonym/blob/main/docs/local-ner.md).
+The optional `ocr` extra enables local image review with a separately provisioned
+Tesseract installation. The `dev` extra contains development tools. See
+[local image OCR](https://github.com/MRDK80/allonym/blob/main/docs/image-ocr.md)
+and [local NER setup](https://github.com/MRDK80/allonym/blob/main/docs/local-ner.md).
 
 ## Requirements
 
@@ -92,7 +93,7 @@ PowerShell commands without shell-profile changes, pipx bootstrap, library
 installation through venv/pip, updates, uninstalling and safe diagnostics.
 
 For development and quality gates, see [CONTRIBUTING.md](https://github.com/MRDK80/allonym/blob/main/CONTRIBUTING.md).
-The [dependency contract](https://github.com/MRDK80/allonym/blob/main/docs/DEPENDENCIES.md) describes the sole `dev` extra.
+The [dependency contract](https://github.com/MRDK80/allonym/blob/main/docs/DEPENDENCIES.md) describes the `dev` and `ocr` extras.
 There are no product NER, proxy or provider extras.
 
 ## First run

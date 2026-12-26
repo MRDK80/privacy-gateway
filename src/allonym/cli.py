@@ -164,6 +164,7 @@ def _report_exception(
     *,
     default_prefix: str = "Unexpected error",
     default_code: int = 1,
+    private: bool = False,
 ) -> int:
     """Напечатать `{prefix}: {exc}` в stderr и вернуть код завершения.
 
@@ -181,10 +182,12 @@ def _report_exception(
                 rule.machine_error.public_type,
                 rule.machine_error.safe_message,
             )
-            print(f"{rule.prefix}: {_human_error(exc)}", file=sys.stderr)
+            message = rule.machine_error.safe_message if private else _human_error(exc)
+            print(f"{rule.prefix}: {message}", file=sys.stderr)
             return rule.exit_code
     _record_machine_error("internal_error", "internal_error", "Internal error.")
-    print(f"{default_prefix}: {_human_error(exc)}", file=sys.stderr)
+    message = "Image preparation failed." if private else _human_error(exc)
+    print(f"{default_prefix}: {message}", file=sys.stderr)
     return default_code
 
 
@@ -261,6 +264,27 @@ _RESTORE_WRITE_RULES: tuple[_ExceptionRule, ...] = (
 )
 
 
+def _add_prepare_paths(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--out",
+        metavar="DIRECTORY",
+        default=None,
+        help="Output directory for the protected prompt and signed artifacts.",
+    )
+    parser.add_argument(
+        "--routing",
+        metavar="ROUTING_YAML",
+        default=None,
+        help="Path to the routing YAML configuration.",
+    )
+    parser.add_argument(
+        "--config",
+        metavar="ENTITIES_CONFIG",
+        default=None,
+        help=("Path to detector entities.yaml. Default: config.example/entities.yaml."),
+    )
+
+
 def _build_parser(*, program: str | None = None) -> argparse.ArgumentParser:
     program = _program_name() if program is None else program
     parser = argparse.ArgumentParser(
@@ -307,24 +331,7 @@ def _build_parser(*, program: str | None = None) -> argparse.ArgumentParser:
         metavar="FILE",
         help="File path, or '-' for stdin.",
     )
-    prepare_parser.add_argument(
-        "--out",
-        metavar="DIRECTORY",
-        default=None,
-        help="Output directory for the protected prompt and signed artifacts.",
-    )
-    prepare_parser.add_argument(
-        "--routing",
-        metavar="ROUTING_YAML",
-        default=None,
-        help="Path to the routing YAML configuration.",
-    )
-    prepare_parser.add_argument(
-        "--config",
-        metavar="ENTITIES_CONFIG",
-        default=None,
-        help=("Path to detector entities.yaml. Default: config.example/entities.yaml."),
-    )
+    _add_prepare_paths(prepare_parser)
     prepare_parser.add_argument(
         "--input-format",
         metavar="FORMAT",
@@ -344,6 +351,24 @@ def _build_parser(*, program: str | None = None) -> argparse.ArgumentParser:
         default=False,
         help="Overwrite existing artifacts.",
     )
+
+    image_parser = sub.add_parser(
+        "prepare-image", help="Review local image OCR and prepare protected text.",
+    )
+    image_parser.add_argument("file", metavar="FILE", help="Local PNG or JPEG file.")
+    _add_prepare_paths(image_parser)
+    image_parser.add_argument(
+        "--ocr-config", required=True, metavar="FILE",
+        help="Pinned local OCR configuration.",
+    )
+    image_parser.add_argument(
+        "--image-format", choices=("png", "jpeg"), metavar="FORMAT",
+        help="Optional declaration that must match the image container.",
+    )
+    image_parser.add_argument(
+        "--overwrite", action="store_true", help="Overwrite existing artifacts.",
+    )
+    image_parser.set_defaults(input_format="text")
 
     # --- restore ---
     restore_parser = sub.add_parser(
@@ -392,7 +417,7 @@ def _build_parser(*, program: str | None = None) -> argparse.ArgumentParser:
         ),
     )
 
-    for command in (prepare_parser, restore_parser):
+    for command in (prepare_parser, restore_parser, image_parser):
         command.add_argument(
             "--signing-profile",
             metavar="DIRECTORY",
@@ -506,11 +531,41 @@ def _cmd_prepare(args: argparse.Namespace) -> int:
     except InputError as exc:
         return _report_exception(exc, _INPUT_RULES)
 
+    source_ref = input_text.path.name if input_text.path else "stdin"
+    return _prepare_document(args, input_text.text, source_ref, document_format)
+
+
+def _cmd_prepare_image(args: argparse.Namespace) -> int:
+    from allonym.image_intake import ImageFormat, ImageInputError
+    from allonym.image_ocr import load_ocr_config, review_image
+    from allonym.image_review_dialog import confirm_image_review
+
+    try:
+        config = load_ocr_config(Path(args.ocr_config))
+        image_format = ImageFormat(args.image_format) if args.image_format else None
+        text = review_image(
+            Path(args.file), config, confirm_image_review, declared_format=image_format,
+        )
+    except ImageInputError as exc:
+        # ImageInputError messages are fixed by the adapter.
+        print(f"BLOCKED: {exc}", file=sys.stderr)
+        return 3
+    return _prepare_document(args, text, "image", "text", private=True)
+
+
+def _prepare_document(
+    args: argparse.Namespace,
+    text: str,
+    source_ref: str,
+    document_format: DocumentFormat,
+    *,
+    private: bool = False,
+) -> int:
     routing_path = Path(args.routing) if args.routing else None
     try:
         routing_cfg = load_routing_config(routing_path)
     except ConfigurationError as exc:
-        return _report_exception(exc, _CONFIG_RULES)
+        return _report_exception(exc, _CONFIG_RULES, private=private)
 
     if args.out:
         routing_cfg.output_dir = args.out
@@ -522,21 +577,20 @@ def _cmd_prepare(args: argparse.Namespace) -> int:
     try:
         signing_profile(args.signing_profile, out_dir)
     except SigningRegistryError as exc:
-        return _report_exception(exc, _KEYSTORE_RULES)
+        return _report_exception(exc, _KEYSTORE_RULES, private=private)
     try:
         key = get_key()
     except KeystoreError as exc:
-        return _report_exception(exc, _KEYSTORE_RULES)
+        return _report_exception(exc, _KEYSTORE_RULES, private=private)
     except Exception:
         return _report_exception(
-            KeystoreError("Fernet keyring is unavailable."), _KEYSTORE_RULES
+            KeystoreError("Fernet keyring is unavailable."), _KEYSTORE_RULES,
+            private=private,
         )
-
-    source_ref: str = input_text.path.name if input_text.path else "stdin"
 
     try:
         result: PipelineResult = prepare_pipeline(
-            text=input_text.text,
+            text=text,
             source_ref=source_ref,
             routing_cfg=routing_cfg,
             key=key,
@@ -547,9 +601,14 @@ def _cmd_prepare(args: argparse.Namespace) -> int:
             document_format=document_format,
         )
     except Exception as exc:  # noqa: BLE001
-        return _report_exception(exc, _INPUT_RULES + _CONFIG_RULES + _KEYSTORE_RULES)
+        return _report_exception(
+            exc, _INPUT_RULES + _CONFIG_RULES + _KEYSTORE_RULES, private=private,
+        )
 
     if result.status == ProcessingStatus.OK:
+        if private:
+            print("OK: Review the full protected text locally before sending.")
+            return 0
         print(
             f"OK: {result.prompt_path} / "
             f"{result.route_path} / {result.manifest_path}"
@@ -559,13 +618,15 @@ def _cmd_prepare(args: argparse.Namespace) -> int:
         _record_machine_error(
             "pending", "processing_state", "Manual approval is required."
         )
-        print(f"PENDING: {result.message}", file=sys.stderr)
+        message = "Manual review is required." if private else result.message
+        print(f"PENDING: {message}", file=sys.stderr)
         return 2
     else:  # BLOCKED
         _record_machine_error(
             "blocked", "processing_state", "Processing was blocked by policy."
         )
-        print(f"BLOCKED: {result.message}", file=sys.stderr)
+        message = "Text preparation was refused." if private else result.message
+        print(f"BLOCKED: {message}", file=sys.stderr)
         return 3
 
 
@@ -918,6 +979,13 @@ _COMMAND_FACTS: dict[str, _CommandFacts] = {
             "pending",
         ),
     ),
+    "prepare-image": _CommandFacts(
+        side_effects=(
+            "reads_config", "reads_input", "reads_keyring", "writes_artifacts",
+        ),
+        exit_codes=(0, 1, 2, 3, 4),
+        machine_error_codes=(),
+    ),
     "restore": _CommandFacts(
         side_effects=(
             "reads_artifacts",
@@ -1137,8 +1205,9 @@ def _parse_args(parser: argparse.ArgumentParser) -> argparse.Namespace:
     argv = sys.argv[1:]
     json_mode = bool(argv and argv[0] == "--json")
     parse_argv = argv[1:] if json_mode else argv
+    image_mode = bool(parse_argv and parse_argv[0] == "prepare-image")
     try:
-        if json_mode:
+        if json_mode or image_mode:
             with redirect_stderr(StringIO()):
                 args = parser.parse_args(parse_argv)
         else:
@@ -1152,6 +1221,8 @@ def _parse_args(parser: argparse.ArgumentParser) -> argparse.Namespace:
                     "usage_error",
                     "Invalid command-line arguments.",
                 )
+            elif image_mode:
+                print("Invalid prepare-image arguments. See --help.", file=sys.stderr)
             raise SystemExit(3) from None
         raise
     args.json = json_mode
@@ -1163,6 +1234,8 @@ def _dispatch(args: argparse.Namespace) -> int:
         return _cmd_detect(args)
     if args.command == "prepare":
         return _cmd_prepare(args)
+    if args.command == "prepare-image":
+        return _cmd_prepare_image(args)
     if args.command == "restore":
         return _cmd_restore(args)
     if args.command == "key":
