@@ -68,9 +68,14 @@ accepted transcript before text preparation.
    failure category instead. The operator's trusted local review may show the
    selected image. Existing text CLI path output is outside this rule.
 
-The new interaction boundary is explicit. The implementation must propose the
-CLI syntax, Library API review types, neutral error mapping and retention rules
-for review. A status exposed by this adapter describes a local decision, never
+The candidate CLI command is `prepare-image`. It presents a local, scrollable
+Tk image/transcript confirmation window. The Library API adds
+`PrivacyGateway.prepare_image` with an explicit caller-owned review callback.
+The `ocr` extra pins Pillow for the separate decode process. Tesseract and the
+two language files are operator-provisioned and hash-pinned. A 10-second decode
+deadline and bounded worker output apply. A low-confidence OCR word (below 70
+on the selected engine's scale) causes refusal in the pilot. Higher scores
+still require complete manual review. See [the OCR guide](image-ocr.md). A status exposed by this adapter describes a local decision, never
 OCR completeness or authorization to export. The current CLI and Library API keep
 their existing names, defaults, exit codes and payload formats. No new route,
 token or manifest version is proposed.

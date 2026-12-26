@@ -60,9 +60,10 @@ Translation status: current
 навигация — [`docs/threat-model.md`](https://github.com/MRDK80/allonym/blob/main/docs/threat-model.md). Поддерживаемые
 сущности и ограничения детектора — [`docs/detection.md`](https://github.com/MRDK80/allonym/blob/main/docs/detection.md).
 
-Единственный объявленный optional extra — `dev`: инструменты разработки и
-проверок качества. Базовая установка предоставляет CLI и Library API;
-дополнительных продуктовых extras не объявлено. См. [настройку локального NER](https://github.com/MRDK80/allonym/blob/main/docs/local-ner.md).
+Дополнение `ocr` включает локальную проверку изображений с отдельно настроенным
+Tesseract. Дополнение `dev` содержит инструменты разработки. См.
+[локальный OCR](https://github.com/MRDK80/allonym/blob/main/docs/image-ocr.md) и
+[настройку локального NER](https://github.com/MRDK80/allonym/blob/main/docs/local-ner.md).
 
 ## Требования
 
@@ -99,7 +100,7 @@ PowerShell команды без изменения shell profile, bootstrap pip
 через venv/pip, обновление, удаление и безопасную диагностику.
 
 Для разработки и quality gate используйте [CONTRIBUTING.md](https://github.com/MRDK80/allonym/blob/main/CONTRIBUTING.md).
-Карта зависимостей и единственный extra `dev` — в
+Карта зависимостей и дополнений `dev` и `ocr` — в
 [DEPENDENCIES.md](https://github.com/MRDK80/allonym/blob/main/docs/DEPENDENCIES.md). Продуктовых NER/proxy/provider extras нет.
 
 ## Первый запуск

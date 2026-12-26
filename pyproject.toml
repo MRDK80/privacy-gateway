@@ -31,7 +31,8 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# Development tooling only. Product extras require a separate capability contract.
+# OCR is an optional local capability. Base text dependencies are unchanged.
+ocr = ["Pillow==13.0.0"]
 dev = [
   "pytest>=8",
   "pytest-cov>=5",
@@ -80,3 +81,7 @@ known-first-party = ["allonym"]
 python_version = "3.11"
 strict = true
 mypy_path = "src"
+
+[[tool.mypy.overrides]]
+module = ["PIL", "PIL.*"]
+ignore_missing_imports = true

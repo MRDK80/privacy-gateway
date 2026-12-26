@@ -19,6 +19,7 @@ import json
 import secrets
 import shutil
 import tempfile
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -36,6 +37,8 @@ from allonym.exceptions import (
     RestoreError,
     StrictTokenError,
 )
+from allonym.image_intake import ImageFormat, ImageInputError
+from allonym.image_ocr import ImageOCRConfig, ImageReview, review_image
 from allonym.json_document import DocumentError
 from allonym.models import ConfigurationError as _InternalConfigurationError
 from allonym.models import InputError as _InternalInputError
@@ -257,6 +260,40 @@ class PrivacyGateway:
     def config(self) -> GatewayConfig:
         """Return the facade configuration."""
         return self._config
+
+    def prepare_image(
+        self,
+        path: Path,
+        *,
+        ocr: ImageOCRConfig,
+        review: Callable[[ImageReview], bool],
+        declared_format: ImageFormat | None = None,
+        correlation_id: str | None = None,
+    ) -> PreparedPayload:
+        """Review one local image transcript, then apply existing text protection.
+
+        The trusted local reviewer must compare the complete normalized image
+        and transcript before returning True. Review the protected result again
+        before handing it to an external consumer.
+        """
+        try:
+            text = review_image(path, ocr, review, declared_format=declared_format)
+        except ImageInputError as exc:
+            raise DetectionError(str(exc), status="BLOCKED") from None
+        try:
+            return self.prepare(text, correlation_id=correlation_id)
+        except DetectionError as exc:
+            raise DetectionError(
+                "Image transcript preparation was refused.", status=exc.status,
+            ) from None
+        except ConfigurationError:
+            raise ConfigurationError(
+                "Image preparation configuration failed."
+            ) from None
+        except KeyStoreError:
+            raise KeyStoreError(
+                "Image preparation could not access its keys."
+            ) from None
 
     def prepare(
         self,

@@ -116,6 +116,7 @@ def _png_dimensions(data: bytes) -> tuple[int, int]:
 
     position = 33
     found_image_data = False
+    found_exif = False
     while position + 12 <= len(data):
         length = int.from_bytes(data[position : position + 4], "big")
         kind = data[position + 4 : position + 8]
@@ -124,6 +125,12 @@ def _png_dimensions(data: bytes) -> tuple[int, int]:
             break
         if kind in (b"acTL", b"fcTL", b"fdAT"):
             raise ImageInputError("Animated PNG is unsupported.")
+        if kind == b"IHDR":
+            break
+        if kind == b"eXIf":
+            if found_exif:
+                raise ImageInputError("Conflicting image orientation metadata.")
+            found_exif = True
         if kind == b"IDAT":
             found_image_data = True
         if kind == b"IEND" and length == 0 and found_image_data:
@@ -141,21 +148,45 @@ def _jpeg_dimensions(data: bytes) -> tuple[int, int]:
         raise ImageInputError("Missing JPEG end marker.")
     position = len(_JPEG_SIGNATURE)
     dimensions = None
-    while position + 4 <= len(data) and data[position] == 0xFF:
+    scan = False
+    found_scan = False
+    found_exif = False
+    while position < len(data):
+        if scan:
+            position = data.find(b"\xff", position)
+            if position < 0:
+                break
+        if data[position] != 0xFF:
+            break
         while position < len(data) and data[position] == 0xFF:
             position += 1
-        if position + 2 >= len(data):
+        if position == len(data):
             break
 
         marker = data[position]
-        length = int.from_bytes(data[position + 1 : position + 3], "big")
-        start = position + 3
-        end = position + 1 + length
+        position += 1
+        if scan and (marker == 0x00 or 0xD0 <= marker <= 0xD7):
+            continue
+        if marker == 0xD9:
+            if found_scan and dimensions is not None and position == len(data):
+                return dimensions
+            break
+        if marker in (0x00, 0x01) or 0xD0 <= marker <= 0xD8:
+            break
+        if position + 2 > len(data):
+            break
+        length = int.from_bytes(data[position : position + 2], "big")
+        start = position + 2
+        end = position + length
         if length < 2 or end > len(data) - 2:
             break
 
         if marker == 0xE2 and data.startswith(b"MPF\x00", start, end):
             raise ImageInputError("Multi-picture JPEG is unsupported.")
+        if marker == 0xE1 and data.startswith(b"Exif\x00\x00", start, end):
+            if found_exif:
+                raise ImageInputError("Conflicting image orientation metadata.")
+            found_exif = True
         if marker in _JPEG_FRAME_MARKERS:
             if dimensions is not None or length < 11:
                 raise ImageInputError("Malformed JPEG frame header.")
@@ -163,11 +194,10 @@ def _jpeg_dimensions(data: bytes) -> tuple[int, int]:
             width = int.from_bytes(data[start + 3 : start + 5], "big")
             _check_dimensions(width, height)
             dimensions = (width, height)
-        if marker == 0xDA:
-            if dimensions is not None and length >= 6:
-                return dimensions
-            break
-        if marker in (0x00, 0x01) or 0xD0 <= marker <= 0xD9:
-            break
+        scan = marker == 0xDA
+        if scan:
+            if dimensions is None or length < 6:
+                break
+            found_scan = True
         position = end
-    raise ImageInputError("Malformed JPEG header.")
+    raise ImageInputError("Malformed JPEG header or scan framing.")

@@ -181,3 +181,12 @@ def test_invalid_or_unsupported_header_is_refused(
 def test_directory_is_refused_before_reading(tmp_path: Path) -> None:
     with pytest.raises(ImageInputError, match="local regular file"):
         read_image_input(tmp_path)
+
+
+def test_jpeg_rejects_concatenated_streams_despite_a_final_end_marker(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "multiple.jpg"
+    path.write_bytes(_jpeg_header_fixture() * 2)
+    with pytest.raises(ImageInputError, match="header or scan framing"):
+        read_image_input(path)
