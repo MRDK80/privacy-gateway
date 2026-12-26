@@ -96,6 +96,19 @@ Review the protected table before handoff. The recovered table contains
 sensitive plaintext. See [ADR-596](ADR-596-strict-csv.md) for accepted
 documents, resource limits and refusal rules.
 
+### Strict TSV round trip
+
+Pass `input_format="tsv"` to protect one UTF-8 table with explicit headers
+and literal tab separators. Cells cannot contain double quotes, tabs or
+line breaks. Backslashes are literal. The authenticated context binds
+all protected cells and their order. A response may use uniform CRLF or
+LF and an optional final record break. Changed cells, headers or ordering
+cause a strict refusal, even when token restoration is configured as lenient.
+
+Review the protected table before handoff. The recovered table contains
+sensitive plaintext. See [ADR-597](ADR-597-strict-tsv.md) for accepted
+documents, resource limits and refusal rules.
+
 ## Local image input
 
 `PrivacyGateway.prepare_image` accepts a single local PNG/JPEG and an explicit

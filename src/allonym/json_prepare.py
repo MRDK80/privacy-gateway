@@ -25,6 +25,7 @@ from allonym.models import (
 )
 from allonym.routing import RoutingConfig
 from allonym.structured_document import (
+    TABLE_FORMATS,
     StructuredFormat,
     parse_structured,
     serialize_structured,
@@ -84,6 +85,7 @@ class _Protection:
     ) -> None:
         self.config = config
         self.label = document_format.upper()
+        self.tabular = document_format in TABLE_FORMATS
         allowed = set(routing.tokenize_types) - set(routing.block_unconditionally)
         self.denied = frozenset(
             kind.value for kind in EntityType if kind not in allowed
@@ -315,11 +317,13 @@ class _Protection:
         elif isinstance(source, str) and isinstance(output, str):
             self.verify_residual(output)
             records_for_field = self.fields.get(path, [])
-            if self.label == "CSV" and (
+            if self.tabular and (
                 output.count("[") != len(records_for_field)
                 or output.count("]") != len(records_for_field)
             ):
-                raise ProtectionError("CSV output contains an unbound token delimiter.")
+                raise ProtectionError(
+                    f"{self.label} output contains an unbound token delimiter."
+                )
             if not _matches_substitutions(source, output, records_for_field):
                 raise ProtectionError(
                     f"{self.label} protection changed text outside its substitutions."
@@ -352,29 +356,35 @@ class _Protection:
             self.verify_residual(output.lexeme)
 
 
-def _csv_objects(
+def _table_objects(
     document: JsonValue,
 ) -> tuple[list[str], list[JsonValue]]:
-    # The CSV parser guarantees strings and uniform widths before protection.
+    # Table parsers guarantee strings and uniform widths before protection.
     header, *rows = cast(list[list[str]], document)
     return header, [
         dict(zip(header, row, strict=True)) for row in rows
     ]
 
 
-def _protect_csv(source: JsonValue, protection: _Protection) -> str:
-    header, rows = _csv_objects(source)
+def _protect_table(
+    source: JsonValue, protection: _Protection, document_format: StructuredFormat
+) -> str:
+    header, rows = _table_objects(source)
     if any("[" in name or "]" in name for name in header):
-        raise ProtectionError("A CSV header contains a token delimiter.")
+        raise ProtectionError(
+            f"A {protection.label} header contains a token delimiter."
+        )
     protected: list[JsonValue] = [[*header]]
     for index, row in enumerate(rows):
         values = protection.protect(row, (index,))
         assert isinstance(values, dict)
         protected.append([values[name] for name in header])
-    encoded = serialize_structured(protected, lambda text: (text,), "csv")
-    reparsed_header, reparsed_rows = _csv_objects(parse_structured(encoded, "csv"))
+    encoded = serialize_structured(protected, lambda text: (text,), document_format)
+    reparsed_header, reparsed_rows = _table_objects(
+        parse_structured(encoded, document_format)
+    )
     if header != reparsed_header or len(rows) != len(reparsed_rows):
-        raise ProtectionError("CSV protection changed the table shape.")
+        raise ProtectionError(f"{protection.label} protection changed the table shape.")
     for index, (old, new) in enumerate(zip(rows, reparsed_rows, strict=True)):
         protection.verify(old, new, (index,))
     return encoded
@@ -387,8 +397,8 @@ def protect_document(
     document_format: StructuredFormat = "json",
 ) -> ProtectedContent:
     protection = _Protection(config, routing, document_format)
-    if document_format == "csv":
-        encoded = _protect_csv(source, protection)
+    if document_format in TABLE_FORMATS:
+        encoded = _protect_table(source, protection, document_format)
     else:
         protected = protection.protect(source)
         encoded = serialize_structured(protected, lambda text: (text,), document_format)
