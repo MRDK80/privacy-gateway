@@ -40,6 +40,7 @@ gateway = PrivacyGateway(GatewayConfig(signing_profile_dir=profile_dir))
 
 prepared = gateway.prepare(text, correlation_id=correlation_id)
 
+# Manually review all of prepared.text. Proceed only if it is safe to share.
 response_text = external_processor(prepared.text)
 
 restored = gateway.restore(response_text, context=prepared.context)
