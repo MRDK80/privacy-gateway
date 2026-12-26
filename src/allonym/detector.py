@@ -229,7 +229,10 @@ _PRIVATE_VALUE_LABEL = re.compile(
     r"^[ \t]*(?:(?P<PERSON>(?ai:private internal person)|"
     r"(?i:секретный) (?ai:internal person)|(?i:частное лицо|конфиденциальное лицо))|"
     r"(?P<METRIC>(?ai:private (?:internal conversion|metric))|"
-    r"(?i:секретный) (?ai:internal conversion)|(?i:внутренний показатель))):[ \t]*",
+    r"(?i:секретный) (?ai:internal conversion)|(?i:внутренний показатель))|"
+    r"(?P<DURATION>(?ai:private (?:internal response time|duration))|"
+    r"(?i:секретный) (?ai:internal response time)|"
+    r"(?i:внутренний срок реакции))):[ \t]*",
 )
 _PRIVATE_VALUE_FIELDS = {
     "private_person": EntityType.PERSON,
@@ -240,10 +243,14 @@ _PRIVATE_VALUE_FIELDS = {
     "internal_metric": EntityType.METRIC,
     "секретный_показатель": EntityType.METRIC,
     "внутр_показатель": EntityType.METRIC,
+    "private_duration": EntityType.DURATION,
+    "internal_duration": EntityType.DURATION,
+    "секретный_срок": EntityType.DURATION,
+    "внутр_срок": EntityType.DURATION,
 }
-_CONFLICTING_VALUE_LABEL = re.compile(
-    r"^[ \t]*(?:public (?:example|tutorial)|"
-    r"private (?:internal response time|duration)|"
+_PUBLIC_VALUE_LABEL = re.compile(r"^[ \t]*public (?:example|tutorial):", re.IGNORECASE)
+_OTHER_DURATION_CONFLICT = re.compile(
+    r"^[ \t]*(?:private (?:internal response time|duration)|"
     r"секретный internal response time|внутренний срок реакции):",
     re.IGNORECASE,
 )
@@ -267,11 +274,13 @@ def private_field_type(name: str) -> EntityType | None:
 def has_conflicting_value_label(value: str, kind: EntityType) -> bool:
     """Check only the marked value for a conflicting explicit label."""
     for line in value.splitlines():
-        if _CONFLICTING_VALUE_LABEL.match(line) or _PRIVATE_DOCUMENT_LABEL.match(line):
+        if _PUBLIC_VALUE_LABEL.match(line) or _PRIVATE_DOCUMENT_LABEL.match(line):
             return True
         # Preserve the existing conservative PERSON conflict check. Activation
         # of an English METRIC label accepts only ASCII case variants.
         if kind == EntityType.PERSON and _PERSON_METRIC_CONFLICT.match(line):
+            return True
+        if kind != EntityType.DURATION and _OTHER_DURATION_CONFLICT.match(line):
             return True
         match = _PRIVATE_VALUE_LABEL.match(line)
         if match is not None and match.lastgroup != kind.value:
@@ -303,9 +312,8 @@ def private_value_findings(text: str) -> list[DetectedEntity]:
         if match is not None:
             end = len(body.rstrip(" \t").removesuffix(".").rstrip(" \t"))
             if match.end() < end:
-                kind = (
-                    EntityType.PERSON if match.group("PERSON") else EntityType.METRIC
-                )
+                assert match.lastgroup is not None
+                kind = EntityType(match.lastgroup)
                 findings.append(explicit_value_entity(
                     text, offset + match.end(), offset + end, kind
                 ))
