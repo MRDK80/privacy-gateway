@@ -7,6 +7,11 @@
 
 ### Changed
 
+- Первый alpha-кандидат Allonym: пакет, Python-импорт и основная команда
+  называются `allonym`. Команда `pgw` сохраняется для совместимости.
+  Детектор может пропустить чувствительные данные, поэтому проверяйте
+  подготовленный текст перед отправкой внешнему сервису (#567, #574).
+
 - CLI (#122, ADR-122): help, usage display metavars, human stdout/stderr,
   JSON `error.message` and catalog summaries now default to English. This breaks
   scripts matching Russian prose; use supported machine codes/JSON structure or
